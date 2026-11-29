@@ -18,6 +18,7 @@ import {
   saveRegion,
   setActiveScreen,
   setSelectionLocked,
+  sketchshotUrl,
 } from "./lib/tauri-api";
 import type { CaptureMeta, Rect } from "./types/capture";
 import "./App.css";
@@ -103,7 +104,7 @@ function CaptureApp({
       shouldReveal: boolean
     ) => {
       if (nextMeta.screenIndex !== screenIndex) return;
-      const src = `sketchshot://localhost/screen/${nextMeta.screenIndex}.bmp?v=${nextMeta.seq}`;
+      const src = sketchshotUrl(`/screen/${nextMeta.screenIndex}.bmp?v=${nextMeta.seq}`);
       try {
         const img = new Image();
         img.src = src;

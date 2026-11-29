@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, GripVertical, RotateCcw, X } from "lucide-react";
 import { getMessages } from "../i18n";
-import { closePinWindow, copyPinImage } from "../lib/tauri-api";
+import { closePinWindow, copyPinImage, sketchshotUrl } from "../lib/tauri-api";
 
 interface PinWindowProps {
   pinId: number;
@@ -148,7 +148,7 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId, language }) => {
       >
         <img
           className="pin-image"
-          src={`sketchshot://localhost/pin/${pinId}.png`}
+          src={sketchshotUrl(`/pin/${pinId}.png`)}
           alt=""
           draggable={false}
         />

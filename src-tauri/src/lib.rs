@@ -27,7 +27,7 @@ use tauri::{
     AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
 };
 #[cfg(not(target_os = "macos"))]
-use tauri::{LogicalPosition, LogicalSize};
+use tauri::{PhysicalPosition, PhysicalSize};
 use tauri_plugin_autostart::ManagerExt as AutostartExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_updater::UpdaterExt;
@@ -456,11 +456,11 @@ pub fn trigger_capture(app: &AppHandle) -> Result<Vec<CaptureMeta>, String> {
         #[cfg(not(target_os = "macos"))]
         {
             let _ = target_frame;
-            let _ = window.set_position(LogicalPosition::new(
-                meta.monitor_x as f64,
-                meta.monitor_y as f64,
+            let _ = window.set_position(PhysicalPosition::new(
+                meta.monitor_x,
+                meta.monitor_y,
             ));
-            let _ = window.set_size(LogicalSize::new(meta.logical_width, meta.logical_height));
+            let _ = window.set_size(PhysicalSize::new(meta.width, meta.height));
         }
 
         let label = overlay_label(meta.screen_index);
@@ -1072,6 +1072,19 @@ async fn translate_region(
     .map_err(|e| format!("Translation worker failed: {e}"))?
 }
 
+#[cfg(target_os = "macos")]
+fn ensure_macos_screen_recording_permission() {
+    unsafe extern "C" {
+        fn CGPreflightScreenCaptureAccess() -> bool;
+        fn CGRequestScreenCaptureAccess() -> bool;
+    }
+    unsafe {
+        if !CGPreflightScreenCaptureAccess() {
+            let _ = CGRequestScreenCaptureAccess();
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1162,7 +1175,10 @@ pub fn run() {
         .setup(|app| {
             // 1. Set Accessory policy BEFORE creating any window on macOS
             #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                ensure_macos_screen_recording_permission();
+            }
 
             // 2. Pre-warm one hidden overlay window per connected monitor at exact bounds
             let monitor_count = app

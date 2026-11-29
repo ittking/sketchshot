@@ -9,6 +9,21 @@ import type {
   UpdateProgress,
 } from "../types/capture";
 
+const IS_WINDOWS =
+  typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
+
+/**
+ * Builds the platform-correct custom protocol URL for `sketchshot://`.
+ * - macOS / Linux (WKWebView / WebKitGTK): `sketchshot://localhost/<path>`
+ * - Windows (WebView2): `http://sketchshot.localhost/<path>`
+ */
+export function sketchshotUrl(path: string): string {
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  return IS_WINDOWS
+    ? `http://sketchshot.localhost${normalized}`
+    : `sketchshot://localhost${normalized}`;
+}
+
 export async function getCaptureMeta(
   screenIndex: number
 ): Promise<CaptureMeta | null> {
