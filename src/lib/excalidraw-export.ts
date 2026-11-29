@@ -55,11 +55,13 @@ export async function composeAnnotatedPngBytes(
     ctx.drawImage(translationCanvas, 0, 0);
   }
 
-  // 3. Render Excalidraw annotations transparently at Retina scale
+  // 3. Render Excalidraw annotations transparently at exact Retina scale
   if (api && visibleElements.length > 0) {
     const [minX, minY] = getCommonBounds(visibleElements);
     const appState = api.getAppState();
     const files = api.getFiles();
+    // Generous padding so thick highlighter strokes (~33px diameter) are never clipped
+    const exportPadding = 32;
 
     const annotationCanvas = await exportToCanvas({
       elements: visibleElements,
@@ -70,14 +72,20 @@ export async function composeAnnotatedPngBytes(
         exportScale: scaleX,
       },
       files,
-      exportPadding: 0,
+      exportPadding,
+      getDimensions: (width: number, height: number) => ({
+        width: Math.ceil(width * scaleX),
+        height: Math.ceil(height * scaleY),
+        scale: scaleX,
+      }),
     });
 
-    ctx.drawImage(
-      annotationCanvas,
-      Math.round(minX * scaleX),
-      Math.round(minY * scaleY)
-    );
+    const scrollX = appState.scrollX ?? 0;
+    const scrollY = appState.scrollY ?? 0;
+    const drawX = Math.round((minX + scrollX - exportPadding) * scaleX);
+    const drawY = Math.round((minY + scrollY - exportPadding) * scaleY);
+
+    ctx.drawImage(annotationCanvas, drawX, drawY);
   }
 
   const blob = await new Promise<Blob | null>((resolve) =>

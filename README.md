@@ -51,7 +51,7 @@ Download the latest installer from [**GitHub Releases**](https://github.com/ittk
 ## Features
 
 ### Instant Multi-Monitor Capture
-- **Global Shortcut**: Trigger capture from any app or fullscreen Space (`⌘ + ⇧ + O` on macOS, `Ctrl + Shift + O` on Windows, fully customizable in Preferences).
+- **Global Shortcut**: Trigger capture from any app or fullscreen Space (`⌘ + ⇧ + X` on macOS, `Ctrl + Shift + X` on Windows, fully customizable in Preferences).
 - **Multi-Monitor Freeze & Seamless Switching**: Freezes all connected displays simultaneously. Move your cursor freely across displays before drawing a selection to switch the active overlay automatically—no extra click required.
 - **Flicker-Free Native Performance**: Parallel multi-monitor capture with lossless fast BMP rendering and zero-flicker atomic reveal.
 - **Precision Selection**: 8-point resize handles, drag-to-move selection, `1px` / `10px` arrow-key nudging, and auto-cancel when switching to another app.
@@ -86,7 +86,7 @@ Download the latest installer from [**GitHub Releases**](https://github.com/ittk
 
 | Action | Shortcut |
 | :--- | :--- |
-| Capture Screenshot | `⌘ + ⇧ + O` (customizable in Preferences) |
+| Capture Screenshot | `⌘ + ⇧ + X` / `Ctrl + Shift + X` (customizable in Preferences) |
 | Copy Color HEX (Magnifier) | `C` |
 | Copy Screenshot to Clipboard | `Enter` or Double-click selection |
 | Exit Active Tool / Cancel Capture | `Esc` (press twice to exit from a drawing tool) |

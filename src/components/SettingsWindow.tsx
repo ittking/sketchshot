@@ -28,7 +28,7 @@ import type { AppSettings, UpdateInfo, UpdateProgress } from "../types/capture";
 
 type PrefsTab = "general" | "shortcuts" | "translation";
 
-const DEFAULT_SHORTCUT = "CommandOrControl+Shift+O";
+const DEFAULT_SHORTCUT = "CommandOrControl+Shift+X";
 
 const TARGET_LANGUAGES = [
   { code: "zh-CN", label: "简体中文 (Chinese Simplified)" },

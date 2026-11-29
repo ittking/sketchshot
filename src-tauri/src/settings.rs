@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 
-pub const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+O";
+pub const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+X";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
