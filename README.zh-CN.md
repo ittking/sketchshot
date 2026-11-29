@@ -25,6 +25,29 @@
 
 ---
 
+## 下载与安装
+
+请前往 [**GitHub Releases**](https://github.com/ittking/sketchshot/releases/latest) 下载对应系统的最新版本安装包：
+
+- **macOS（Apple 芯片 / M1–M4）**：`SketchShot_*_aarch64.dmg`
+- **macOS（Intel 芯片）**：`SketchShot_*_x64.dmg`
+- **Windows（x64）**：`SketchShot_*_x64-setup.exe` 或 `SketchShot_*_x64_en-US.msi`
+
+> [!IMPORTANT]
+> **macOS 首次安装授权说明（未签名开源版本）**
+>
+> 由于 SketchShot 是免费开源项目，**暂未接入付费的 Apple 开发者证书签名与公证**，从浏览器下载后 macOS Gatekeeper 可能会提示「“SketchShot”已损坏，无法打开」或「无法验证开发者」。
+>
+> 将 `SketchShot.app` 拖入 `/Applications`（应用程序）文件夹后，在**终端（Terminal）**中执行一次以下命令解除隔离授权即可正常打开：
+>
+> ```bash
+> xattr -cr /Applications/SketchShot.app
+> ```
+>
+> 首次截屏时，还需在 **系统设置 → 隐私与安全性 → 录屏与系统录音** 中为 SketchShot 开启屏幕录制权限。
+
+---
+
 ## 核心功能
 
 ### 极速多屏截图与圈选
@@ -52,9 +75,10 @@
   - **自定义 AI（OpenAI 兼容接口）**：支持配置 Base URL、API Key 与模型名称（兼容 OpenAI、DeepSeek、本地 Ollama 等），支持一键测试连接。
 - **原位背景融合覆盖**：自动采样原文周边底色遮盖原文，按亮度自动匹配高对比字体颜色并自适应字号填入原位；支持一键切换 **译文 / 原文** 对比，且可在译文图上继续叠加手绘标注。
 
-### macOS 原生双栏偏好设置与中英双语
+### 原生偏好设置、开机自启与自动更新
 - 参考 macOS System Settings 设计的双栏偏好设置窗口，修改即刻生效（Auto-save）。
 - 内置 **English**（默认）与 **简体中文** 双语界面，菜单栏、工具栏提示、放大镜、图钉与设置页实时同步切换。
+- 支持用户自由开关 **开机自动启动**，以及 **GitHub Releases 自动检查更新**（发现新版本主动提醒，支持应用内一键下载安装并自动重启）。
 
 ---
 

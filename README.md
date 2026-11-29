@@ -25,6 +25,29 @@ It combines the instant, frictionless capture flow of WeChat Screenshot with the
 
 ---
 
+## Download & Installation
+
+Download the latest installer from [**GitHub Releases**](https://github.com/ittking/sketchshot/releases/latest):
+
+- **macOS (Apple Silicon / M1–M4)**: `SketchShot_*_aarch64.dmg`
+- **macOS (Intel)**: `SketchShot_*_x64.dmg`
+- **Windows (x64)**: `SketchShot_*_x64-setup.exe` or `SketchShot_*_x64_en-US.msi`
+
+> [!IMPORTANT]
+> **macOS First-Launch Authorization (Unsigned Open-Source Build)**
+>
+> Because SketchShot is a free open-source app and is **not signed or notarized with a paid Apple Developer certificate**, macOS Gatekeeper may report *"SketchShot is damaged and can't be opened"* or block it as an unidentified developer after downloading.
+>
+> After dragging `SketchShot.app` into `/Applications`, open **Terminal** and run the following command once to authorize it:
+>
+> ```bash
+> xattr -cr /Applications/SketchShot.app
+> ```
+>
+> On your first screenshot, also grant **Screen Recording** permission in *System Settings → Privacy & Security → Screen & System Audio Recording*.
+
+---
+
 ## Features
 
 ### Instant Multi-Monitor Capture
@@ -52,9 +75,10 @@ It combines the instant, frictionless capture flow of WeChat Screenshot with the
   - **Custom AI (OpenAI Compatible)**: Bring your own Base URL, API Key, and Model (OpenAI, DeepSeek, local Ollama, etc.) with one-click connection testing.
 - **In-Place Overlay**: Samples each text box's perimeter background color, picks high-contrast foreground typography, and replaces original text directly in place—with one-click toggle between translated and original views.
 
-### Native Preferences & Bilingual UI
+### Native Preferences, Launch at Login & Auto-Update
 - macOS System Settings–inspired two-column Preferences window with auto-save.
 - Bilingual interface (**English** default / **简体中文**) synced across the menu bar tray, toolbar tooltips, magnifier, pin windows, and Preferences.
+- **Launch at Login** toggle and **GitHub Releases Auto-Updater** with in-app update notifications, progress bar, and one-click install & restart.
 
 ---
 
