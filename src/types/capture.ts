@@ -36,7 +36,6 @@ export type AnnotationTool =
 
 export type MosaicPattern =
   | "pixel"
-  | "blur"
   | "zebra"
   | "mushroom"
   | "confetti"

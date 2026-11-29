@@ -84,7 +84,6 @@ const STICKY_BG_COLORS = [
 
 const MOSAIC_PATTERNS: Array<{ id: MosaicPattern; swatchClass: string }> = [
   { id: "pixel", swatchClass: "mosaic-swatch--pixel" },
-  { id: "blur", swatchClass: "mosaic-swatch--blur" },
   { id: "zebra", swatchClass: "mosaic-swatch--zebra" },
   { id: "mushroom", swatchClass: "mosaic-swatch--mushroom" },
   { id: "confetti", swatchClass: "mosaic-swatch--confetti" },
@@ -359,8 +358,6 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     switch (id) {
       case "pixel":
         return t.mosaicPatternPixel;
-      case "blur":
-        return t.mosaicPatternBlur;
       case "zebra":
         return t.mosaicPatternZebra;
       case "mushroom":

@@ -42,7 +42,6 @@ export interface Messages {
   mosaicMedium: string;
   mosaicCoarse: string;
   mosaicPatternPixel: string;
-  mosaicPatternBlur: string;
   mosaicPatternZebra: string;
   mosaicPatternMushroom: string;
   mosaicPatternConfetti: string;
@@ -157,7 +156,6 @@ const en: Messages = {
   mosaicMedium: "Medium",
   mosaicCoarse: "Coarse",
   mosaicPatternPixel: "Pixel Mosaic",
-  mosaicPatternBlur: "Frosted Blur",
   mosaicPatternZebra: "Zebra Stripes",
   mosaicPatternMushroom: "Yellow Mushroom Dots",
   mosaicPatternConfetti: "Pastel Confetti",
@@ -270,7 +268,6 @@ const zhCN: Messages = {
   mosaicMedium: "中颗粒",
   mosaicCoarse: "粗颗粒",
   mosaicPatternPixel: "经典像素",
-  mosaicPatternBlur: "毛玻璃模糊",
   mosaicPatternZebra: "斑马纹",
   mosaicPatternMushroom: "黄色香菇点点",
   mosaicPatternConfetti: "彩虹糖豆",

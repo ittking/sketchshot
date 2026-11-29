@@ -395,10 +395,6 @@ body .sketch-canvas-host .excalidraw header {
   background-position: 0 0, 0 4px, 4px -4px, -4px 0;
 }
 
-.mosaic-swatch--blur {
-  background: radial-gradient(circle at 30% 30%, #d0ebff, #e5dbff 55%, #f8f9fa);
-}
-
 .mosaic-swatch--zebra {
   background: repeating-linear-gradient(
     -35deg,

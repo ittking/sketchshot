@@ -89,28 +89,6 @@ function generateMosaicDataUrl(
     return outCanvas.toDataURL("image/png");
   }
 
-  if (pattern === "blur") {
-    const blurPx = Math.max(6, Math.round(physBlock * 0.65));
-    oCtx.save();
-    oCtx.filter = `blur(${blurPx}px)`;
-    // Draw slightly overscaled so edges don't turn transparent under blur
-    oCtx.drawImage(
-      bgImage,
-      Math.max(0, srcX - blurPx),
-      Math.max(0, srcY - blurPx),
-      Math.min(meta.width - Math.max(0, srcX - blurPx), srcW + blurPx * 2),
-      Math.min(meta.height - Math.max(0, srcY - blurPx), srcH + blurPx * 2),
-      -blurPx,
-      -blurPx,
-      srcW + blurPx * 2,
-      srcH + blurPx * 2
-    );
-    oCtx.restore();
-    oCtx.fillStyle = "rgba(255, 255, 255, 0.14)";
-    oCtx.fillRect(0, 0, srcW, srcH);
-    return outCanvas.toDataURL("image/png");
-  }
-
   if (pattern === "zebra") {
     oCtx.fillStyle = "#faf9f5";
     oCtx.fillRect(0, 0, srcW, srcH);
