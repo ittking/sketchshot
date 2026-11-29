@@ -44,7 +44,7 @@ const HANDLES: ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const MIN_SIZE = 4;
 
 const DEFAULT_STYLE: AnnotationStyle = {
-  strokeColor: "#9b8afb",
+  strokeColor: "#d0bfff",
   backgroundColor: "transparent",
   strokeWidth: 2,
   roughness: 1,
@@ -98,7 +98,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   const [translatedBlocks, setTranslatedBlocks] = useState<TranslatedBlock[]>([]);
   const [showTranslation, setShowTranslation] = useState(false);
   const [translationDataUrl, setTranslationDataUrl] = useState<string | null>(null);
-  const [lastStandardColor, setLastStandardColor] = useState<string>("#9b8afb");
+  const [lastStandardColor, setLastStandardColor] = useState<string>("#d0bfff");
   const [lastHighlighterColor, setLastHighlighterColor] = useState<string>("#d0bfff");
   const [lastStickyTheme, setLastStickyTheme] = useState<{ bg: string; stroke: string }>({
     bg: "#e5dbff",

@@ -599,9 +599,11 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       const badgeW = nextStepNumber >= 100 ? 54 : nextStepNumber >= 10 ? 46 : 34;
       const badgeH = nextStepNumber >= 100 ? 44 : nextStepNumber >= 10 ? 40 : 34;
       const fontSize = nextStepNumber >= 100 ? 13 : nextStepNumber >= 10 ? 15 : 16;
+      const lowerStroke = style.strokeColor.toLowerCase();
       const textColor =
-        style.strokeColor.toLowerCase() === "#ffffff" ||
-        style.strokeColor.toLowerCase() === "#ffd43b"
+        lowerStroke === "#ffffff" ||
+        lowerStroke === "#ffd43b" ||
+        lowerStroke === "#d0bfff"
           ? "#1e1e1e"
           : "#ffffff";
 

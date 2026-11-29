@@ -37,8 +37,7 @@ const POPOVER_HEIGHT = 38;
 const TOOLBAR_GAP = 10;
 
 const STANDARD_COLORS = [
-  { value: "#9b8afb", label: "手绘淡紫" },
-  { value: "#d0bfff", label: "柔薰衣草" },
+  { value: "#d0bfff", label: "淡紫色" },
   { value: "#e03131", label: "手绘红" },
   { value: "#ff8787", label: "浅珊瑚粉" },
   { value: "#f08c00", label: "手绘橙" },
