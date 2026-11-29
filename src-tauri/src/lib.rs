@@ -6,8 +6,10 @@ use capture::{
 };
 use clipboard::{
     save_png_bytes_to_desktop, save_rgba_to_desktop, write_png_bytes_to_clipboard,
-    write_rgba_to_clipboard,
+    write_rgba_to_clipboard, write_text_to_clipboard,
 };
+use std::collections::HashMap;
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{
     http::{header, Response, StatusCode},
@@ -18,6 +20,22 @@ use tauri::{
 #[cfg(not(target_os = "macos"))]
 use tauri::{LogicalPosition, LogicalSize};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+struct PinStore {
+    next_id: u64,
+    images: HashMap<u64, Vec<u8>>,
+}
+
+struct PinState(Mutex<PinStore>);
+
+impl Default for PinState {
+    fn default() -> Self {
+        Self(Mutex::new(PinStore {
+            next_id: 1,
+            images: HashMap::new(),
+        }))
+    }
+}
 
 fn overlay_label(screen_index: usize) -> String {
     format!("overlay-{screen_index}")
@@ -175,30 +193,38 @@ fn prepare_macos_hidden_render_window(window: &tauri::WebviewWindow, frame: Opti
 }
 
 #[cfg(target_os = "macos")]
-fn present_macos_overlay_window(
+fn present_all_macos_overlays_atomically(
     app: &AppHandle,
-    screen_index: usize,
-    make_key: bool,
+    screen_indices: Vec<usize>,
+    active_screen: usize,
 ) {
     use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWindow};
 
     let app_handle = app.clone();
-    let label = overlay_label(screen_index);
     let _ = app.run_on_main_thread(move || {
-        if let Some(window) = app_handle.get_webview_window(&label) {
-            if let Ok(ns_win_ptr) = window.ns_window() {
+        // 1. Activate the accessory app & make active overlay key WHILE all overlays are still alpha=0
+        let current_app = NSRunningApplication::currentApplication();
+        #[allow(deprecated)]
+        current_app.activateWithOptions(NSApplicationActivationOptions::ActivateIgnoringOtherApps);
+
+        let active_label = overlay_label(active_screen);
+        if let Some(active_win) = app_handle.get_webview_window(&active_label) {
+            if let Ok(ns_win_ptr) = active_win.ns_window() {
                 unsafe {
                     let ns_window = &*(ns_win_ptr as *const NSWindow);
-                    // Window is already ordered front and fully rendered at alpha=0;
-                    // flipping alpha to 1.0 reveals the final frame in a single vsync with zero flicker.
-                    ns_window.setAlphaValue(1.0);
-                    if make_key {
-                        let current_app = NSRunningApplication::currentApplication();
-                        #[allow(deprecated)]
-                        current_app.activateWithOptions(
-                            NSApplicationActivationOptions::ActivateIgnoringOtherApps,
-                        );
-                        ns_window.makeKeyWindow();
+                    ns_window.makeKeyWindow();
+                }
+            }
+        }
+
+        // 2. Reveal all monitor overlays simultaneously in a single vsync pass (zero double-flash)
+        for idx in screen_indices {
+            let label = overlay_label(idx);
+            if let Some(window) = app_handle.get_webview_window(&label) {
+                if let Ok(ns_win_ptr) = window.ns_window() {
+                    unsafe {
+                        let ns_window = &*(ns_win_ptr as *const NSWindow);
+                        ns_window.setAlphaValue(1.0);
                     }
                 }
             }
@@ -352,6 +378,22 @@ fn hide_all_overlays(app: &AppHandle) {
 }
 
 pub fn trigger_capture(app: &AppHandle) -> Result<Vec<CaptureMeta>, String> {
+    // 250ms debounce to prevent duplicate shortcut triggers
+    {
+        let state = app.state::<CaptureState>();
+        let mut data = state
+            .0
+            .lock()
+            .map_err(|_| "Failed to lock capture state".to_string())?;
+        let now = std::time::Instant::now();
+        if let Some(prev) = data.last_trigger {
+            if now.duration_since(prev) < Duration::from_millis(250) {
+                return Ok(Vec::new());
+            }
+        }
+        data.last_trigger = Some(now);
+    }
+
     hide_all_overlays(app);
 
     #[cfg(target_os = "macos")]
@@ -402,31 +444,45 @@ fn overlay_ready(
     app: AppHandle,
     state: tauri::State<CaptureState>,
     screen_index: usize,
+    seq: u64,
 ) -> Result<(), String> {
-    let is_active = {
-        let data = state
+    let reveal_batch: Option<(Vec<usize>, usize)> = {
+        let mut data = state
             .0
             .lock()
             .map_err(|_| "Failed to lock capture state".to_string())?;
-        if !data.is_capturing {
+        if !data.is_capturing || data.seq != seq || data.revealed {
             return Ok(());
         }
-        data.active_screen == screen_index
+        data.ready_screens.insert(screen_index);
+        if data.ready_screens.len() >= data.captures.len() {
+            data.revealed = true;
+            let indices = data.captures.iter().map(|c| c.meta.screen_index).collect();
+            Some((indices, data.active_screen))
+        } else {
+            None
+        }
+    };
+
+    let Some((screen_indices, active_screen)) = reveal_batch else {
+        return Ok(());
     };
 
     #[cfg(target_os = "macos")]
     {
-        present_macos_overlay_window(&app, screen_index, is_active);
+        present_all_macos_overlays_atomically(&app, screen_indices, active_screen);
     }
 
     #[cfg(not(target_os = "macos"))]
     {
-        let label = overlay_label(screen_index);
-        if let Some(window) = app.get_webview_window(&label) {
-            let _ = window.set_always_on_top(true);
-            window.show().map_err(|e| e.to_string())?;
-            if is_active {
-                let _ = window.set_focus();
+        for idx in screen_indices {
+            let label = overlay_label(idx);
+            if let Some(window) = app.get_webview_window(&label) {
+                let _ = window.set_always_on_top(true);
+                window.show().map_err(|e| e.to_string())?;
+                if idx == active_screen {
+                    let _ = window.set_focus();
+                }
             }
         }
     }
@@ -521,10 +577,149 @@ fn save_annotated_png(app: AppHandle, png_bytes: Vec<u8>) -> Result<String, Stri
     Ok(saved_path)
 }
 
+#[tauri::command]
+fn copy_text(text: String) -> Result<(), String> {
+    write_text_to_clipboard(&text)
+}
+
+fn create_pin_window(
+    app: &AppHandle,
+    pin_state: &PinState,
+    png_bytes: Vec<u8>,
+    logical_width: f64,
+    logical_height: f64,
+) -> Result<u64, String> {
+    let pin_id = {
+        let mut store = pin_state
+            .0
+            .lock()
+            .map_err(|_| "Failed to lock pin state".to_string())?;
+        let id = store.next_id;
+        store.next_id += 1;
+        store.images.insert(id, png_bytes);
+        id
+    };
+
+    let label = format!("pin-{pin_id}");
+    let w = logical_width.max(60.0);
+    let h = logical_height.max(40.0);
+    let url = format!("index.html?pin={pin_id}&w={}&h={}", w.round() as u32, h.round() as u32);
+
+    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
+        .title(format!("SketchShot Pin #{pin_id}"))
+        .inner_size(w, h)
+        .decorations(false)
+        .always_on_top(true)
+        .resizable(true)
+        .shadow(true)
+        .skip_taskbar(true)
+        .center()
+        .build()
+        .map_err(|e| format!("Failed to create pin window: {e}"))?;
+
+    #[cfg(target_os = "macos")]
+    {
+        let win_clone = window.clone();
+        let _ = app.run_on_main_thread(move || {
+            use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
+            if let Ok(ns_win_ptr) = win_clone.ns_window() {
+                unsafe {
+                    let ns_window = &*(ns_win_ptr as *const NSWindow);
+                    ns_window.setHidesOnDeactivate(false);
+                    ns_window.setCollectionBehavior(
+                        NSWindowCollectionBehavior::CanJoinAllSpaces
+                            | NSWindowCollectionBehavior::FullScreenAuxiliary,
+                    );
+                }
+            }
+        });
+    }
+
+    Ok(pin_id)
+}
+
+#[tauri::command]
+fn pin_region(
+    app: AppHandle,
+    state: tauri::State<CaptureState>,
+    pin_state: tauri::State<PinState>,
+    screen_index: usize,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<u64, String> {
+    use image::{
+        codecs::png::{CompressionType, FilterType, PngEncoder},
+        ColorType, ImageEncoder,
+    };
+
+    let cropped = crop_rgba_region(&state, screen_index, x, y, width, height)?;
+    let mut png_bytes = Vec::with_capacity((cropped.width() * cropped.height()) as usize);
+    let encoder =
+        PngEncoder::new_with_quality(&mut png_bytes, CompressionType::Fast, FilterType::NoFilter);
+    encoder
+        .write_image(
+            cropped.as_raw(),
+            cropped.width(),
+            cropped.height(),
+            ColorType::Rgba8.into(),
+        )
+        .map_err(|e| format!("Failed to encode pin PNG: {e}"))?;
+
+    hide_all_overlays(&app);
+    create_pin_window(&app, &pin_state, png_bytes, width, height)
+}
+
+#[tauri::command]
+fn pin_annotated_png(
+    app: AppHandle,
+    pin_state: tauri::State<PinState>,
+    png_bytes: Vec<u8>,
+    width: f64,
+    height: f64,
+) -> Result<u64, String> {
+    hide_all_overlays(&app);
+    create_pin_window(&app, &pin_state, png_bytes, width, height)
+}
+
+#[tauri::command]
+fn copy_pin_image(pin_state: tauri::State<PinState>, pin_id: u64) -> Result<(), String> {
+    let bytes = {
+        let store = pin_state
+            .0
+            .lock()
+            .map_err(|_| "Failed to lock pin state".to_string())?;
+        store
+            .images
+            .get(&pin_id)
+            .cloned()
+            .ok_or_else(|| "Pinned image not found".to_string())?
+    };
+    write_png_bytes_to_clipboard(&bytes)
+}
+
+#[tauri::command]
+fn close_pin_window(
+    app: AppHandle,
+    pin_state: tauri::State<PinState>,
+    pin_id: u64,
+) -> Result<(), String> {
+    if let Ok(mut store) = pin_state.0.lock() {
+        store.images.remove(&pin_id);
+    }
+    let label = format!("pin-{pin_id}");
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.close();
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(CaptureState::default())
+        .manage(PinState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -542,6 +737,31 @@ pub fn run() {
         )
         .register_uri_scheme_protocol("sketchshot", |ctx, request| {
             let path = request.uri().path();
+            let app = ctx.app_handle();
+
+            if let Some(rest) = path.strip_prefix("/pin/") {
+                let pin_id: u64 = rest.trim_end_matches(".png").parse().unwrap_or(0);
+                let pin_state = app.state::<PinState>();
+                let bytes = match pin_state.0.lock() {
+                    Ok(store) => store.images.get(&pin_id).cloned().unwrap_or_default(),
+                    Err(_) => Vec::new(),
+                };
+                if bytes.is_empty() {
+                    return Response::builder()
+                        .status(StatusCode::NOT_FOUND)
+                        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                        .body(Vec::new())
+                        .unwrap();
+                }
+                return Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "image/png")
+                    .header(header::CACHE_CONTROL, "no-store")
+                    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                    .body(bytes)
+                    .unwrap();
+            }
+
             // Expected path: /screen/<index>.bmp
             let screen_index: usize = path
                 .trim_start_matches("/screen/")
@@ -549,7 +769,6 @@ pub fn run() {
                 .parse()
                 .unwrap_or(0);
 
-            let app = ctx.app_handle();
             let state = app.state::<CaptureState>();
             let bytes = match state.0.lock() {
                 Ok(data) => data
@@ -642,7 +861,12 @@ pub fn run() {
             copy_region,
             save_region,
             copy_annotated_png,
-            save_annotated_png
+            save_annotated_png,
+            copy_text,
+            pin_region,
+            pin_annotated_png,
+            copy_pin_image,
+            close_pin_window
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

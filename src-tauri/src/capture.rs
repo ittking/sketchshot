@@ -1,6 +1,8 @@
 use image::RgbaImage;
 use serde::Serialize;
+use std::collections::HashSet;
 use std::sync::Mutex;
+use std::time::Instant;
 use xcap::Monitor;
 
 #[derive(Debug, Clone, Copy)]
@@ -47,6 +49,9 @@ pub struct CaptureData {
     pub selection_locked: bool,
     pub is_capturing: bool,
     pub seq: u64,
+    pub ready_screens: HashSet<usize>,
+    pub revealed: bool,
+    pub last_trigger: Option<Instant>,
 }
 
 pub struct CaptureState(pub Mutex<CaptureData>);
@@ -59,6 +64,9 @@ impl Default for CaptureState {
             selection_locked: false,
             is_capturing: false,
             seq: 0,
+            ready_screens: HashSet::new(),
+            revealed: false,
+            last_trigger: None,
         }))
     }
 }
@@ -238,6 +246,8 @@ pub fn capture_all_screens(
     data.active_screen = active_screen.min(metas.len().saturating_sub(1));
     data.selection_locked = false;
     data.is_capturing = true;
+    data.ready_screens.clear();
+    data.revealed = false;
 
     Ok(metas)
 }

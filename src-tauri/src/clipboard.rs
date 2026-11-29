@@ -4,6 +4,14 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub fn write_text_to_clipboard(text: &str) -> Result<(), String> {
+    let mut clipboard =
+        Clipboard::new().map_err(|e| format!("Failed to access system clipboard: {e}"))?;
+    clipboard
+        .set_text(text.to_string())
+        .map_err(|e| format!("Failed to write text to clipboard: {e}"))
+}
+
 pub fn write_rgba_to_clipboard(img: &RgbaImage) -> Result<(), String> {
     let mut clipboard =
         Clipboard::new().map_err(|e| format!("Failed to access system clipboard: {e}"))?;

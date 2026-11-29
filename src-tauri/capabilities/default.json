@@ -1,13 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for all multi-monitor capture overlay windows",
-  "windows": ["overlay-*"],
+  "description": "Capability for capture overlay windows and desktop pin windows",
+  "windows": ["overlay-*", "pin-*"],
   "permissions": [
     "core:default",
     "core:window:allow-hide",
     "core:window:allow-show",
     "core:window:allow-set-focus",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-size",
+    "core:window:allow-outer-size",
+    "core:window:allow-inner-size",
     "opener:default",
     "global-shortcut:default"
   ]

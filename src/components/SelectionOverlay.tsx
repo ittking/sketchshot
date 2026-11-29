@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { composeAnnotatedPngBytes } from "../lib/excalidraw-export";
+import { copyText } from "../lib/tauri-api";
 import type {
   AnnotationStyle,
   AnnotationTool,
@@ -8,6 +9,7 @@ import type {
   ResizeHandle,
 } from "../types/capture";
 import { FloatingToolbar } from "./FloatingToolbar";
+import { Magnifier } from "./Magnifier";
 import { SketchCanvas, type SketchCanvasHandle } from "./SketchCanvas";
 
 interface SelectionOverlayProps {
@@ -18,6 +20,7 @@ interface SelectionOverlayProps {
   onSelectionLockChange: (locked: boolean) => void;
   onCopy: (rect: Rect, annotatedPng: Uint8Array | null) => Promise<void>;
   onSave: (rect: Rect, annotatedPng: Uint8Array | null) => Promise<void>;
+  onPin: (rect: Rect, annotatedPng: Uint8Array | null) => Promise<void>;
   onCancel: () => Promise<void>;
 }
 
@@ -41,6 +44,7 @@ const DEFAULT_STYLE: AnnotationStyle = {
   backgroundColor: "transparent",
   strokeWidth: 2,
   roughness: 1,
+  mosaicBlockSize: 14,
 };
 
 function clamp(val: number, min: number, max: number): number {
@@ -73,19 +77,24 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   onSelectionLockChange,
   onCopy,
   onSave,
+  onPin,
   onCancel,
 }) => {
   const [rect, setRect] = useState<Rect | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<AnnotationTool | null>(null);
   const [style, setStyle] = useState<AnnotationStyle>(DEFAULT_STYLE);
+  const [nextStepNumber, setNextStepNumber] = useState<number>(1);
   const [lastStandardColor, setLastStandardColor] = useState<string>("#e03131");
   const [lastHighlighterColor, setLastHighlighterColor] = useState<string>("#ffe066");
   const [lastStickyTheme, setLastStickyTheme] = useState<{ bg: string; stroke: string }>({
     bg: "#fff3bf",
     stroke: "#f08c00",
   });
+  const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
+  const currentHexRef = useRef<string>("#000000");
 
   const bgImageRef = useRef<HTMLImageElement>(null);
   const sketchRef = useRef<SketchCanvasHandle>(null);
@@ -95,12 +104,20 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   const vw = meta.logicalWidth || window.innerWidth;
   const vh = meta.logicalHeight || window.innerHeight;
 
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    window.setTimeout(() => {
+      setToastMsg((prev) => (prev === msg ? null : prev));
+    }, 1300);
+  }, []);
+
   // Reset state whenever a new capture arrives
   useEffect(() => {
     setRect(null);
     setBusy(false);
     setErrorMsg(null);
     setActiveTool(null);
+    setNextStepNumber(1);
     interactionRef.current = { type: "idle" };
     setIsDragging(false);
   }, [meta.seq]);
@@ -110,6 +127,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     if (!isActive) {
       setRect(null);
       setActiveTool(null);
+      setCursorPos(null);
       interactionRef.current = { type: "idle" };
       setIsDragging(false);
     }
@@ -209,6 +227,23 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     }
   }, [rect, busy, exportWithAnnotations, onSave]);
 
+  const handlePin = useCallback(async () => {
+    if (!rect || rect.width < MIN_SIZE || rect.height < MIN_SIZE || busy) return;
+    const target = rect;
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      const annotatedPng = await exportWithAnnotations(target);
+      setRect(null);
+      setActiveTool(null);
+      await onPin(target, annotatedPng);
+    } catch (err) {
+      setRect(target);
+      setErrorMsg(String(err));
+      setBusy(false);
+    }
+  }, [rect, busy, exportWithAnnotations, onPin]);
+
   const handleCancel = useCallback(async () => {
     setRect(null);
     setActiveTool(null);
@@ -218,10 +253,17 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     await onCancel();
   }, [onCancel]);
 
-  // Keyboard shortcuts: Esc, Enter, Undo/Redo, Arrow nudge
+  const hasValidRect =
+    isActive && rect !== null && rect.width >= MIN_SIZE && rect.height >= MIN_SIZE;
+
+  const showMagnifier =
+    isActive &&
+    cursorPos !== null &&
+    (!hasValidRect || interactionRef.current.type === "creating");
+
+  // Keyboard shortcuts: Esc, Enter, C (copy HEX color), Arrow nudge
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      // Do not hijack keys while user is typing hand-drawn text inside Excalidraw
       if (isEditingTextInput()) {
         return;
       }
@@ -234,7 +276,20 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
 
       if (!isActive) return;
 
-      // Cmd+Z / Cmd+Shift+Z for Excalidraw undo/redo
+      // Press 'C' while magnifier is visible to copy the sampled HEX color
+      if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "c" &&
+        showMagnifier
+      ) {
+        e.preventDefault();
+        const hex = currentHexRef.current;
+        void copyText(hex).then(() => showToast(`已复制色值 ${hex}`));
+        return;
+      }
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && activeTool !== null) {
         return;
       }
@@ -245,7 +300,6 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
         return;
       }
 
-      // Only nudge the selection box with arrow keys when not actively annotating
       if (
         activeTool === null &&
         rect &&
@@ -271,7 +325,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isActive, activeTool, rect, vw, vh, handleCancel, handleCopy]);
+  }, [isActive, activeTool, rect, showMagnifier, vw, vh, handleCancel, handleCopy, showToast]);
 
   // Pointer drag tracking
   useEffect(() => {
@@ -281,6 +335,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
 
       const cx = clamp(e.clientX, 0, vw);
       const cy = clamp(e.clientY, 0, vh);
+      setCursorPos({ x: cx, y: cy });
 
       if (state.type === "creating") {
         setRect(normalizeRect(state.startX, state.startY, cx, cy));
@@ -336,10 +391,11 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     };
   }, [vw, vh, onSelectionLockChange]);
 
-  const handlePointerEnterOrMove = () => {
+  const handlePointerEnterOrMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!isActive) {
       onRequestActivate();
     }
+    setCursorPos({ x: e.clientX, y: e.clientY });
   };
 
   const handleBackdropMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -349,7 +405,6 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     }
     if (e.button !== 0) return;
 
-    // If user is already annotating, clicking outside shouldn't destroy their annotations
     if (activeTool !== null && rect) {
       return;
     }
@@ -395,8 +450,6 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
       setIsDragging(true);
     };
 
-  const hasValidRect =
-    isActive && rect !== null && rect.width >= MIN_SIZE && rect.height >= MIN_SIZE;
   const badgeInside = rect ? rect.y < 32 : false;
 
   return (
@@ -424,8 +477,22 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
 
       {isActive && !hasValidRect && (
         <div className="capture-hint">
-          拖拽框选截图区域 · 移动鼠标可切换显示器 · Esc 或右键取消
+          拖拽框选截图区域 · 按 C 复制取色 · 移动鼠标切换显示器 · Esc 取消
         </div>
+      )}
+
+      {showMagnifier && cursorPos && (
+        <Magnifier
+          bgImage={bgImageRef.current}
+          meta={meta}
+          cursorX={cursorPos.x}
+          cursorY={cursorPos.y}
+          viewportWidth={vw}
+          viewportHeight={vh}
+          onHexChange={(hex) => {
+            currentHexRef.current = hex;
+          }}
+        />
       )}
 
       {hasValidRect && rect && (
@@ -449,6 +516,11 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
               ref={sketchRef}
               activeTool={activeTool}
               style={style}
+              bgImage={bgImageRef.current}
+              meta={meta}
+              selectionRect={rect}
+              nextStepNumber={nextStepNumber}
+              onStepPlaced={() => setNextStepNumber((n) => n + 1)}
             />
 
             <div
@@ -475,10 +547,13 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
               busy={busy}
               activeTool={activeTool}
               style={style}
+              nextStepNumber={nextStepNumber}
               onSelectTool={handleSelectTool}
               onChangeStyle={handleChangeStyle}
+              onResetStepNumber={() => setNextStepNumber(1)}
               onUndo={() => sketchRef.current?.undo()}
               onRedo={() => sketchRef.current?.redo()}
+              onPin={handlePin}
               onCopy={handleCopy}
               onSave={handleSave}
               onCancel={handleCancel}
@@ -487,6 +562,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
         </>
       )}
 
+      {toastMsg && <div className="capture-toast">{toastMsg}</div>}
       {errorMsg && <div className="capture-error">{errorMsg}</div>}
     </div>
   );

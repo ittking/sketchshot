@@ -69,7 +69,7 @@ body,
 
 .selection-box {
   position: absolute;
-  border: 2px dashed #3b82f6;
+  border: 2px dashed #6965db;
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
   cursor: move;
   z-index: 10;
@@ -161,8 +161,8 @@ body .sketch-canvas-host .excalidraw header {
   width: 10px;
   height: 10px;
   background: #ffffff;
-  border: 2px solid #2563eb;
-  border-radius: 2px;
+  border: 2px solid #6965db;
+  border-radius: 3px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
   z-index: 5;
 }
@@ -271,12 +271,12 @@ body .sketch-canvas-host .excalidraw header {
 }
 
 .toolbar-btn--active {
-  background: rgba(59, 130, 246, 0.16);
-  color: #1d4ed8;
+  background: #e0dfff;
+  color: #5753d0;
 }
 
 .toolbar-btn--active:hover:not(:disabled) {
-  background: rgba(59, 130, 246, 0.24);
+  background: #d3d1ff;
 }
 
 .toolbar-btn--disabled {
@@ -323,7 +323,7 @@ body .sketch-canvas-host .excalidraw header {
 }
 
 .color-swatch--active {
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #2563eb;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #6965db;
   transform: scale(1.08);
 }
 
@@ -341,11 +341,11 @@ body .sketch-canvas-host .excalidraw header {
 }
 
 .stroke-btn:hover {
-  background: rgba(15, 23, 42, 0.08);
+  background: rgba(105, 101, 219, 0.1);
 }
 
 .stroke-btn--active {
-  background: rgba(59, 130, 246, 0.16);
+  background: #e0dfff;
 }
 
 .stroke-dot {
@@ -354,7 +354,7 @@ body .sketch-canvas-host .excalidraw header {
 }
 
 .stroke-btn--active .stroke-dot {
-  background: #1d4ed8;
+  background: #5753d0;
 }
 
 .roughness-btn {
@@ -371,13 +371,13 @@ body .sketch-canvas-host .excalidraw header {
 }
 
 .roughness-btn:hover {
-  background: rgba(15, 23, 42, 0.06);
+  background: rgba(105, 101, 219, 0.1);
 }
 
 .roughness-btn--active {
-  background: rgba(59, 130, 246, 0.16);
-  border-color: rgba(37, 99, 235, 0.45);
-  color: #1d4ed8;
+  background: #e0dfff;
+  border-color: rgba(105, 101, 219, 0.55);
+  color: #5753d0;
 }
 
 .capture-error {
@@ -392,4 +392,192 @@ body .sketch-canvas-host .excalidraw header {
   font-size: 13px;
   z-index: 40;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+}
+
+.capture-toast {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 500;
+  z-index: 45;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+/* Custom step / mosaic overlay layers inside SketchCanvas */
+.custom-tool-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+}
+
+.custom-tool-layer--step {
+  cursor: cell;
+}
+
+.custom-tool-layer--mosaic {
+  cursor: crosshair;
+}
+
+.mosaic-preview {
+  position: absolute;
+  border: 1.5px dashed #6965db;
+  background: rgba(105, 101, 219, 0.16);
+  pointer-events: none;
+}
+
+.step-indicator {
+  font-size: 12px;
+  font-weight: 500;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pixel magnifier & HEX color picker */
+.magnifier {
+  position: fixed;
+  width: 144px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(18, 22, 30, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+  pointer-events: none;
+  z-index: 35;
+}
+
+.magnifier-canvas {
+  display: block;
+  width: 132px;
+  height: 132px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  image-rendering: pixelated;
+}
+
+.magnifier-info {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.magnifier-color-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.magnifier-swatch {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  flex-shrink: 0;
+}
+
+.magnifier-hex {
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.magnifier-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #94a3b8;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.magnifier-key {
+  color: #cbd5e1;
+}
+
+/* Desktop floating Pin window */
+.pin-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  cursor: grab;
+  background: #0f172a;
+}
+
+.pin-root:active {
+  cursor: grabbing;
+}
+
+.pin-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.pin-controls {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.pin-scale {
+  color: #e2e8f0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px;
+}
+
+.pin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+.pin-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.pin-btn--close:hover {
+  background: rgba(239, 68, 68, 0.85);
+}
+
+.pin-toast {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  font-size: 12px;
+  pointer-events: none;
 }

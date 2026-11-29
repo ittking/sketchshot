@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { PinWindow } from "./components/PinWindow";
 import { SelectionOverlay } from "./components/SelectionOverlay";
 import {
   cancelCapture,
@@ -8,6 +9,8 @@ import {
   notifyOverlayReady,
   onActiveScreenChanged,
   onCaptureReady,
+  pinAnnotatedPng,
+  pinRegion,
   saveAnnotatedPng,
   saveRegion,
   setActiveScreen,
@@ -16,15 +19,28 @@ import {
 import type { CaptureMeta, Rect } from "./types/capture";
 import "./App.css";
 
-function getMyScreenIndex(): number {
+function getWindowParams(): {
+  pinId: number | null;
+  pinW: number;
+  pinH: number;
+  screenIndex: number;
+} {
   const params = new URLSearchParams(window.location.search);
-  const raw = params.get("screen");
-  const parsed = raw ? Number.parseInt(raw, 10) : 0;
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  const rawPin = params.get("pin");
+  const pinId = rawPin ? Number.parseInt(rawPin, 10) : null;
+  const pinW = Number.parseInt(params.get("w") ?? "400", 10) || 400;
+  const pinH = Number.parseInt(params.get("h") ?? "300", 10) || 300;
+  const rawScreen = params.get("screen");
+  const parsedScreen = rawScreen ? Number.parseInt(rawScreen, 10) : 0;
+  return {
+    pinId: pinId !== null && Number.isFinite(pinId) && pinId > 0 ? pinId : null,
+    pinW,
+    pinH,
+    screenIndex: Number.isFinite(parsedScreen) && parsedScreen >= 0 ? parsedScreen : 0,
+  };
 }
 
-function App() {
-  const screenIndex = useMemo(() => getMyScreenIndex(), []);
+function CaptureApp({ screenIndex }: { screenIndex: number }) {
   const [meta, setMeta] = useState<CaptureMeta | null>(null);
   const [readySrc, setReadySrc] = useState<string | null>(null);
   const [isActive, setIsActive] = useState(false);
@@ -52,12 +68,10 @@ function App() {
       setMeta(nextMeta);
       setIsActive(nextMeta.isActive);
       if (shouldReveal) {
-        // Window is already ordered front at alpha=0 so rAF runs at full 60Hz;
-        // wait two animation frames so WKWebView GPU layer has painted the new frame.
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
             if (active) {
-              void notifyOverlayReady(nextMeta.screenIndex);
+              void notifyOverlayReady(nextMeta.screenIndex, nextMeta.seq);
             }
           });
         });
@@ -125,6 +139,17 @@ function App() {
     [screenIndex]
   );
 
+  const handlePin = useCallback(
+    async (rect: Rect, annotatedPng: Uint8Array | null) => {
+      if (annotatedPng) {
+        await pinAnnotatedPng(annotatedPng, rect.width, rect.height);
+      } else {
+        await pinRegion(screenIndex, rect);
+      }
+    },
+    [screenIndex]
+  );
+
   const handleCancel = useCallback(async () => {
     await cancelCapture();
   }, []);
@@ -151,9 +176,26 @@ function App() {
       onSelectionLockChange={handleSelectionLockChange}
       onCopy={handleCopy}
       onSave={handleSave}
+      onPin={handlePin}
       onCancel={handleCancel}
     />
   );
+}
+
+function App() {
+  const params = useMemo(() => getWindowParams(), []);
+
+  if (params.pinId !== null) {
+    return (
+      <PinWindow
+        pinId={params.pinId}
+        initialWidth={params.pinW}
+        initialHeight={params.pinH}
+      />
+    );
+  }
+
+  return <CaptureApp screenIndex={params.screenIndex} />;
 }
 
 export default App;

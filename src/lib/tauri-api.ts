@@ -8,8 +8,11 @@ export async function getCaptureMeta(
   return invoke<CaptureMeta | null>("get_capture_meta", { screenIndex });
 }
 
-export async function notifyOverlayReady(screenIndex: number): Promise<void> {
-  return invoke("overlay_ready", { screenIndex });
+export async function notifyOverlayReady(
+  screenIndex: number,
+  seq: number
+): Promise<void> {
+  return invoke("overlay_ready", { screenIndex, seq });
 }
 
 export async function setActiveScreen(screenIndex: number): Promise<void> {
@@ -60,6 +63,43 @@ export async function saveAnnotatedPng(pngBytes: Uint8Array): Promise<string> {
   return invoke<string>("save_annotated_png", {
     pngBytes: Array.from(pngBytes),
   });
+}
+
+export async function copyText(text: string): Promise<void> {
+  return invoke("copy_text", { text });
+}
+
+export async function pinRegion(
+  screenIndex: number,
+  rect: Rect
+): Promise<number> {
+  return invoke<number>("pin_region", {
+    screenIndex,
+    x: rect.x,
+    y: rect.y,
+    width: rect.width,
+    height: rect.height,
+  });
+}
+
+export async function pinAnnotatedPng(
+  pngBytes: Uint8Array,
+  width: number,
+  height: number
+): Promise<number> {
+  return invoke<number>("pin_annotated_png", {
+    pngBytes: Array.from(pngBytes),
+    width,
+    height,
+  });
+}
+
+export async function copyPinImage(pinId: number): Promise<void> {
+  return invoke("copy_pin_image", { pinId });
+}
+
+export async function closePinWindow(pinId: number): Promise<void> {
+  return invoke("close_pin_window", { pinId });
 }
 
 export function onCaptureReady(

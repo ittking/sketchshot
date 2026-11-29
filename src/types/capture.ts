@@ -31,6 +31,8 @@ export type AnnotationTool =
   | "highlighter"
   | "sticky"
   | "text"
+  | "step"
+  | "mosaic"
   | "eraser";
 
 export interface AnnotationStyle {
@@ -38,4 +40,5 @@ export interface AnnotationStyle {
   backgroundColor: string;
   strokeWidth: 1 | 2 | 4;
   roughness: 1 | 2;
+  mosaicBlockSize: 8 | 14 | 22;
 }
