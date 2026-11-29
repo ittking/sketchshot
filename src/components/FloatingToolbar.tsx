@@ -37,25 +37,25 @@ const POPOVER_HEIGHT = 38;
 const TOOLBAR_GAP = 10;
 
 const STANDARD_COLORS = [
-  { value: "#e03131", label: "手绘红" },
-  { value: "#f08c00", label: "手绘橙" },
-  { value: "#2f9e44", label: "手绘绿" },
-  { value: "#1971c2", label: "手绘蓝" },
-  { value: "#9b8afb", label: "手绘紫" },
-  { value: "#1e1e1e", label: "炭黑" },
-  { value: "#ff8787", label: "浅珊瑚粉" },
-  { value: "#ffd43b", label: "奶油黄" },
-  { value: "#69db7c", label: "嫩草绿" },
-  { value: "#74c0fc", label: "晴空蓝" },
+  { value: "#9b8afb", label: "手绘淡紫" },
   { value: "#d0bfff", label: "柔薰衣草" },
+  { value: "#e03131", label: "手绘红" },
+  { value: "#ff8787", label: "浅珊瑚粉" },
+  { value: "#f08c00", label: "手绘橙" },
+  { value: "#ffd43b", label: "奶油黄" },
+  { value: "#2f9e44", label: "手绘绿" },
+  { value: "#69db7c", label: "嫩草绿" },
+  { value: "#1971c2", label: "手绘蓝" },
+  { value: "#74c0fc", label: "晴空蓝" },
+  { value: "#1e1e1e", label: "炭黑" },
   { value: "#ffffff", label: "纯白" },
 ];
 
 const HIGHLIGHTER_COLORS = [
+  { value: "#d0bfff", label: "淡薰衣草" },
   { value: "#ffe066", label: "柠檬黄" },
   { value: "#ffd8a8", label: "蜜桃橘" },
   { value: "#faa2c1", label: "樱花粉" },
-  { value: "#d0bfff", label: "淡薰衣草" },
   { value: "#99e9f2", label: "冰川青" },
   { value: "#a5d8ff", label: "晴空浅蓝" },
   { value: "#8ce99a", label: "薄荷绿" },
@@ -73,8 +73,8 @@ const STICKY_TEXT_COLORS = [
 ];
 
 const STICKY_BG_COLORS = [
-  { value: "#fff3bf", border: "#f59f00", label: "奶油黄便签" },
   { value: "#e5dbff", border: "#9b8afb", label: "淡紫便签" },
+  { value: "#fff3bf", border: "#f59f00", label: "奶油黄便签" },
   { value: "#ffdeeb", border: "#f06595", label: "樱粉便签" },
   { value: "#d3f9d8", border: "#40c057", label: "薄荷便签" },
   { value: "#d0ebff", border: "#4dabf7", label: "晴空蓝便签" },
