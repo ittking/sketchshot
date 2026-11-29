@@ -16,6 +16,7 @@ import type {
   AnnotationStyle,
   AnnotationTool,
   CaptureMeta,
+  MosaicPattern,
   Rect,
 } from "../types/capture";
 
@@ -26,6 +27,7 @@ export interface SketchCanvasHandle {
   hasAnnotations: () => boolean;
   isDrawingLinearOrText: () => boolean;
   clearSelection: () => void;
+  applyStickyStyle: (patch: { strokeColor?: string; backgroundColor?: string }) => void;
 }
 
 interface SketchCanvasProps {
@@ -36,6 +38,11 @@ interface SketchCanvasProps {
   selectionRect: Rect;
   nextStepNumber: number;
   onStepPlaced: () => void;
+  onStickyCreated?: () => void;
+  onStickySelectionChange?: (
+    selected: boolean,
+    colors?: { strokeColor?: string; backgroundColor?: string }
+  ) => void;
 }
 
 function generateMosaicDataUrl(
@@ -43,7 +50,8 @@ function generateMosaicDataUrl(
   meta: CaptureMeta,
   selectionRect: Rect,
   localRect: Rect,
-  blockSize: number
+  blockSize: number,
+  pattern: MosaicPattern = "pixel"
 ): string | null {
   if (!bgImage.complete || bgImage.naturalWidth === 0) return null;
 
@@ -55,26 +63,196 @@ function generateMosaicDataUrl(
   const srcW = Math.max(1, Math.min(meta.width - srcX, Math.round(localRect.width * scaleX)));
   const srcH = Math.max(1, Math.min(meta.height - srcY, Math.round(localRect.height * scaleY)));
 
-  const physBlock = Math.max(4, Math.round(blockSize * scaleX));
-  const smallW = Math.max(1, Math.round(srcW / physBlock));
-  const smallH = Math.max(1, Math.round(srcH / physBlock));
-
-  const smallCanvas = document.createElement("canvas");
-  smallCanvas.width = smallW;
-  smallCanvas.height = smallH;
-  const sCtx = smallCanvas.getContext("2d");
-  if (!sCtx) return null;
-  sCtx.imageSmoothingEnabled = true;
-  sCtx.drawImage(bgImage, srcX, srcY, srcW, srcH, 0, 0, smallW, smallH);
+  const physBlock = Math.max(6, Math.round(blockSize * scaleX));
 
   const outCanvas = document.createElement("canvas");
   outCanvas.width = srcW;
   outCanvas.height = srcH;
   const oCtx = outCanvas.getContext("2d");
   if (!oCtx) return null;
-  oCtx.imageSmoothingEnabled = false;
-  oCtx.drawImage(smallCanvas, 0, 0, smallW, smallH, 0, 0, srcW, srcH);
 
+  if (pattern === "pixel") {
+    const smallW = Math.max(1, Math.round(srcW / physBlock));
+    const smallH = Math.max(1, Math.round(srcH / physBlock));
+
+    const smallCanvas = document.createElement("canvas");
+    smallCanvas.width = smallW;
+    smallCanvas.height = smallH;
+    const sCtx = smallCanvas.getContext("2d");
+    if (!sCtx) return null;
+    sCtx.imageSmoothingEnabled = true;
+    sCtx.drawImage(bgImage, srcX, srcY, srcW, srcH, 0, 0, smallW, smallH);
+
+    oCtx.imageSmoothingEnabled = false;
+    oCtx.drawImage(smallCanvas, 0, 0, smallW, smallH, 0, 0, srcW, srcH);
+    return outCanvas.toDataURL("image/png");
+  }
+
+  if (pattern === "blur") {
+    const blurPx = Math.max(6, Math.round(physBlock * 0.65));
+    oCtx.save();
+    oCtx.filter = `blur(${blurPx}px)`;
+    // Draw slightly overscaled so edges don't turn transparent under blur
+    oCtx.drawImage(
+      bgImage,
+      Math.max(0, srcX - blurPx),
+      Math.max(0, srcY - blurPx),
+      Math.min(meta.width - Math.max(0, srcX - blurPx), srcW + blurPx * 2),
+      Math.min(meta.height - Math.max(0, srcY - blurPx), srcH + blurPx * 2),
+      -blurPx,
+      -blurPx,
+      srcW + blurPx * 2,
+      srcH + blurPx * 2
+    );
+    oCtx.restore();
+    oCtx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    oCtx.fillRect(0, 0, srcW, srcH);
+    return outCanvas.toDataURL("image/png");
+  }
+
+  if (pattern === "zebra") {
+    oCtx.fillStyle = "#faf9f5";
+    oCtx.fillRect(0, 0, srcW, srcH);
+    const stripePitch = Math.max(14, Math.round(physBlock * 1.45));
+    const stripeWidth = Math.max(5, Math.round(stripePitch * 0.44));
+    oCtx.fillStyle = "#2b2d35";
+    oCtx.save();
+    oCtx.translate(srcW / 2, srcH / 2);
+    oCtx.rotate(-Math.PI / 6);
+    const diag = Math.hypot(srcW, srcH) + stripePitch * 2;
+    for (let x = -diag / 2; x < diag / 2; x += stripePitch) {
+      oCtx.beginPath();
+      oCtx.moveTo(x, -diag / 2);
+      for (let y = -diag / 2; y <= diag / 2; y += stripePitch) {
+        const wave = Math.sin(y / (stripePitch * 0.9) + x * 0.05) * (stripeWidth * 0.28);
+        oCtx.lineTo(x + wave, y);
+      }
+      for (let y = diag / 2; y >= -diag / 2; y -= stripePitch) {
+        const wave = Math.sin(y / (stripePitch * 0.9) + x * 0.05) * (stripeWidth * 0.28);
+        oCtx.lineTo(x + stripeWidth + wave, y);
+      }
+      oCtx.closePath();
+      oCtx.fill();
+    }
+    oCtx.restore();
+    return outCanvas.toDataURL("image/png");
+  }
+
+  if (pattern === "mushroom") {
+    // Creamy butter-yellow background with cute little mushrooms & warm polka dots
+    oCtx.fillStyle = "#fff4bf";
+    oCtx.fillRect(0, 0, srcW, srcH);
+    const cell = Math.max(24, Math.round(physBlock * 2.1));
+    const rows = Math.ceil(srcH / cell) + 1;
+    const cols = Math.ceil(srcW / cell) + 1;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const offsetX = r % 2 === 1 ? cell * 0.5 : 0;
+        const cx = c * cell + offsetX + cell * 0.25;
+        const cy = r * cell + cell * 0.5;
+        if ((r + c) % 2 === 0) {
+          // Cute little mushroom icon
+          const capR = cell * 0.26;
+          // Stem
+          oCtx.fillStyle = "#ffe8a3";
+          oCtx.strokeStyle = "#d99126";
+          oCtx.lineWidth = Math.max(1.2, cell * 0.045);
+          oCtx.beginPath();
+          oCtx.roundRect(cx - capR * 0.36, cy - capR * 0.05, capR * 0.72, capR * 0.85, capR * 0.22);
+          oCtx.fill();
+          oCtx.stroke();
+          // Mushroom cap
+          oCtx.fillStyle = "#f59f00";
+          oCtx.beginPath();
+          oCtx.arc(cx, cy, capR, Math.PI, 0, false);
+          oCtx.quadraticCurveTo(cx + capR, cy + capR * 0.16, cx, cy + capR * 0.14);
+          oCtx.quadraticCurveTo(cx - capR, cy + capR * 0.16, cx - capR, cy);
+          oCtx.closePath();
+          oCtx.fill();
+          oCtx.stroke();
+          // Tiny cream spots on the cap
+          oCtx.fillStyle = "#fff9db";
+          oCtx.beginPath();
+          oCtx.arc(cx - capR * 0.36, cy - capR * 0.34, capR * 0.16, 0, Math.PI * 2);
+          oCtx.arc(cx + capR * 0.3, cy - capR * 0.44, capR * 0.13, 0, Math.PI * 2);
+          oCtx.arc(cx + capR * 0.06, cy - capR * 0.18, capR * 0.1, 0, Math.PI * 2);
+          oCtx.fill();
+        } else {
+          // Warm golden polka dots
+          oCtx.fillStyle = "#ffd43b";
+          oCtx.beginPath();
+          oCtx.arc(cx, cy, cell * 0.15, 0, Math.PI * 2);
+          oCtx.fill();
+          oCtx.fillStyle = "#fcc419";
+          oCtx.beginPath();
+          oCtx.arc(cx + cell * 0.24, cy - cell * 0.22, cell * 0.08, 0, Math.PI * 2);
+          oCtx.fill();
+        }
+      }
+    }
+    return outCanvas.toDataURL("image/png");
+  }
+
+  if (pattern === "confetti") {
+    oCtx.fillStyle = "#fdfbf7";
+    oCtx.fillRect(0, 0, srcW, srcH);
+    const colors = ["#ff8787", "#ffd43b", "#69db7c", "#74c0fc", "#b197fc", "#ffa8a8", "#66d9e8"];
+    const step = Math.max(14, Math.round(physBlock * 1.25));
+    let seed = 42;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let y = step * 0.3; y < srcH + step; y += step) {
+      for (let x = step * 0.3; x < srcW + step; x += step) {
+        const jx = x + (rand() - 0.5) * step * 0.65;
+        const jy = y + (rand() - 0.5) * step * 0.65;
+        const color = colors[Math.floor(rand() * colors.length)];
+        oCtx.fillStyle = color;
+        oCtx.save();
+        oCtx.translate(jx, jy);
+        oCtx.rotate(rand() * Math.PI);
+        if (rand() > 0.45) {
+          // Cute pill sprinkle
+          const rw = step * 0.46;
+          const rh = step * 0.22;
+          oCtx.beginPath();
+          oCtx.roundRect(-rw / 2, -rh / 2, rw, rh, rh / 2);
+          oCtx.fill();
+        } else {
+          // Cute pastel dot
+          oCtx.beginPath();
+          oCtx.arc(0, 0, step * 0.18, 0, Math.PI * 2);
+          oCtx.fill();
+        }
+        oCtx.restore();
+      }
+    }
+    return outCanvas.toDataURL("image/png");
+  }
+
+  // "hatch": Excalidraw sketchy diagonal cross-hatch
+  oCtx.fillStyle = "#f5f3ff";
+  oCtx.fillRect(0, 0, srcW, srcH);
+  const gap = Math.max(10, Math.round(physBlock * 0.95));
+  oCtx.strokeStyle = "#9b8afb";
+  oCtx.lineWidth = Math.max(1.6, gap * 0.14);
+  oCtx.lineCap = "round";
+  const maxDim = srcW + srcH;
+  for (let i = -srcH; i < maxDim; i += gap) {
+    oCtx.beginPath();
+    oCtx.moveTo(i, 0);
+    oCtx.lineTo(i + srcH, srcH);
+    oCtx.stroke();
+  }
+  oCtx.strokeStyle = "rgba(155, 138, 251, 0.42)";
+  for (let i = -srcH; i < maxDim; i += gap * 2) {
+    oCtx.beginPath();
+    oCtx.moveTo(i + srcH, 0);
+    oCtx.lineTo(i, srcH);
+    oCtx.stroke();
+  }
   return outCanvas.toDataURL("image/png");
 }
 
@@ -88,6 +266,8 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       selectionRect,
       nextStepNumber,
       onStepPlaced,
+      onStickyCreated,
+      onStickySelectionChange,
     },
     ref
   ) => {
@@ -103,6 +283,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     const stickyMetaRef = useRef<
       Map<string, { aspectRatio: number; baseWidth: number; baseFontSize: number }>
     >(new Map());
+    const lastStickySelIdRef = useRef<string | null>(null);
     const resizeSyncRafRef = useRef<number | null>(null);
     const isSyncingStickyRef = useRef<boolean>(false);
 
@@ -124,11 +305,38 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       };
     }, []);
 
-    // Invert Shift behavior ONLY while actively resizing a sticky note (never while dragging/moving or editing text)
+    // Invert Shift behavior ONLY while actively resizing a sticky note,
+    // and guard against stuck Excalidraw draggingElement when mouse button is not pressed.
     useEffect(() => {
       const handlePointerMoveCapture = (e: PointerEvent) => {
-        if (!api || e.buttons === 0) return;
+        if (!api) return;
         const appState = api.getAppState() as any;
+
+        // Safety guard: if no mouse button is pressed yet Excalidraw still thinks an element is being dragged,
+        // synthesize a pointerup on the canvas so elements NEVER follow the cursor without mouse pressed.
+        if (e.buttons === 0) {
+          if (appState?.draggingElement) {
+            const canvas = containerRef.current?.querySelector<HTMLCanvasElement>(
+              "canvas.interactive"
+            );
+            if (canvas) {
+              canvas.dispatchEvent(
+                new PointerEvent("pointerup", {
+                  bubbles: true,
+                  cancelable: true,
+                  clientX: e.clientX,
+                  clientY: e.clientY,
+                  pointerId: e.pointerId,
+                  pointerType: e.pointerType,
+                  button: 0,
+                  buttons: 0,
+                })
+              );
+            }
+          }
+          return;
+        }
+
         // Never interfere while editing text or dragging/moving elements
         if (appState?.editingTextElement || appState?.draggingElement) return;
         const resizing = appState?.resizingElement;
@@ -145,9 +353,18 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
         }
       };
 
+      const handleWindowBlur = () => {
+        stickyStartRef.current = null;
+        mosaicStartRef.current = null;
+        setStickyDrag(null);
+        setMosaicDrag(null);
+      };
+
       window.addEventListener("pointermove", handlePointerMoveCapture, true);
+      window.addEventListener("blur", handleWindowBlur);
       return () => {
         window.removeEventListener("pointermove", handlePointerMoveCapture, true);
+        window.removeEventListener("blur", handleWindowBlur);
       };
     }, [api]);
 
@@ -194,6 +411,56 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
           });
           api.setActiveTool({ type: "selection", locked: false });
         },
+        applyStickyStyle: (patch) => {
+          if (!api) return;
+          const sceneEls = api.getSceneElements();
+          const appState = api.getAppState();
+          const selectedIds = Object.keys(appState.selectedElementIds || {}).filter(
+            (id) => appState.selectedElementIds[id]
+          );
+
+          // Resolve selected sticky container IDs (either rectangle itself or its bound text)
+          const stickyIds = new Set<string>();
+          for (const id of selectedIds) {
+            if (stickyMetaRef.current.has(id)) {
+              stickyIds.add(id);
+            } else {
+              const el = sceneEls.find((e) => e.id === id && !e.isDeleted) as any;
+              if (el?.containerId && stickyMetaRef.current.has(el.containerId)) {
+                stickyIds.add(el.containerId);
+              }
+            }
+          }
+
+          let changed = false;
+          const nextElements = sceneEls.map((el: any) => {
+            if (el.isDeleted) return el;
+            if (stickyIds.has(el.id) && patch.backgroundColor) {
+              changed = true;
+              return { ...el, backgroundColor: patch.backgroundColor };
+            }
+            if (
+              el.type === "text" &&
+              el.containerId &&
+              stickyIds.has(el.containerId) &&
+              patch.strokeColor
+            ) {
+              changed = true;
+              return { ...el, strokeColor: patch.strokeColor };
+            }
+            return el;
+          });
+
+          api.updateScene({
+            elements: changed ? nextElements : undefined,
+            appState: patch.strokeColor
+              ? { currentItemStrokeColor: patch.strokeColor }
+              : undefined,
+            captureUpdate: changed
+              ? CaptureUpdateAction.IMMEDIATELY
+              : CaptureUpdateAction.NEVER,
+          });
+        },
       }),
       [api]
     );
@@ -204,6 +471,13 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
 
       // Custom overlay tools (step / mosaic / sticky) handle their own pointer events
       if (activeTool === "step" || activeTool === "mosaic" || activeTool === "sticky") {
+        api.updateScene({
+          appState: {
+            currentItemStrokeColor: style.strokeColor,
+            currentItemFontFamily: 5,
+            currentItemFontSize: 20,
+          },
+        });
         api.setActiveTool({ type: "selection", locked: false });
         return;
       }
@@ -271,8 +545,9 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     }, []);
 
     // Custom tool: place auto-incrementing hand-drawn step badge
-    const handleStepClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const handleStepPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 || !api || !containerRef.current) return;
+      e.preventDefault();
       e.stopPropagation();
       const bounds = containerRef.current.getBoundingClientRect();
       const localX = e.clientX - bounds.left;
@@ -284,7 +559,10 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       const badgeH = nextStepNumber >= 100 ? 44 : nextStepNumber >= 10 ? 40 : 34;
       const fontSize = nextStepNumber >= 100 ? 13 : nextStepNumber >= 10 ? 15 : 16;
       const textColor =
-        style.strokeColor.toLowerCase() === "#ffffff" ? "#1e1e1e" : "#ffffff";
+        style.strokeColor.toLowerCase() === "#ffffff" ||
+        style.strokeColor.toLowerCase() === "#ffd43b"
+          ? "#1e1e1e"
+          : "#ffffff";
 
       const created = convertToExcalidrawElements([
         {
@@ -314,10 +592,12 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       onStepPlaced();
     };
 
-    // Custom tool: drag to insert pixelated mosaic image element into Excalidraw history
-    const handleMosaicMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    // Custom tool: drag to insert mosaic / cute pattern image element into Excalidraw history
+    const handleMosaicPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 || !containerRef.current) return;
+      e.preventDefault();
       e.stopPropagation();
+      e.currentTarget.setPointerCapture(e.pointerId);
       const bounds = containerRef.current.getBoundingClientRect();
       const x = e.clientX - bounds.left;
       const y = e.clientY - bounds.top;
@@ -325,8 +605,9 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       setMosaicDrag({ x, y, width: 0, height: 0 });
     };
 
-    const handleMosaicMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const handleMosaicPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
       if (!mosaicStartRef.current || !containerRef.current) return;
+      e.stopPropagation();
       const bounds = containerRef.current.getBoundingClientRect();
       const cx = Math.max(0, Math.min(bounds.width, e.clientX - bounds.left));
       const cy = Math.max(0, Math.min(bounds.height, e.clientY - bounds.top));
@@ -339,7 +620,11 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       });
     };
 
-    const handleMosaicMouseUp = () => {
+    const handleMosaicPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+      e.stopPropagation();
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
       const drag = mosaicDrag;
       mosaicStartRef.current = null;
       setMosaicDrag(null);
@@ -353,7 +638,8 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
         meta,
         selectionRect,
         drag,
-        style.mosaicBlockSize
+        style.mosaicBlockSize,
+        style.mosaicPattern
       );
       if (!dataURL) return;
 
@@ -386,9 +672,11 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     };
 
     // Custom tool: borderless sharp-corner paper sticky note with soft drop shadow
-    const handleStickyMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const handleStickyPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 || !containerRef.current) return;
+      e.preventDefault();
       e.stopPropagation();
+      e.currentTarget.setPointerCapture(e.pointerId);
       const bounds = containerRef.current.getBoundingClientRect();
       const x = e.clientX - bounds.left;
       const y = e.clientY - bounds.top;
@@ -396,8 +684,9 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       setStickyDrag({ x, y, width: 0, height: 0 });
     };
 
-    const handleStickyMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const handleStickyPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
       if (!stickyStartRef.current || !containerRef.current) return;
+      e.stopPropagation();
       const bounds = containerRef.current.getBoundingClientRect();
       const cx = Math.max(0, Math.min(bounds.width, e.clientX - bounds.left));
       const cy = Math.max(0, Math.min(bounds.height, e.clientY - bounds.top));
@@ -410,7 +699,11 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       });
     };
 
-    const handleStickyMouseUp = () => {
+    const handleStickyPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+      e.stopPropagation();
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
       const drag = stickyDrag;
       const start = stickyStartRef.current;
       stickyStartRef.current = null;
@@ -450,8 +743,9 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
         } as any,
       ]);
 
-      if (created[0]) {
-        stickyMetaRef.current.set(created[0].id, {
+      const stickyEl = created[0];
+      if (stickyEl) {
+        stickyMetaRef.current.set(stickyEl.id, {
           aspectRatio: w / Math.max(1, h),
           baseWidth: w,
           baseFontSize: 20,
@@ -460,8 +754,14 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
 
       api.updateScene({
         elements: [...api.getSceneElements(), ...created],
+        appState: {
+          currentItemStrokeColor: style.strokeColor,
+          selectedElementIds: stickyEl ? { [stickyEl.id]: true } : {},
+        },
         captureUpdate: CaptureUpdateAction.IMMEDIATELY,
       });
+
+      onStickyCreated?.();
     };
 
     const interactive = activeTool !== null;
@@ -498,6 +798,11 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
         }`}
         onMouseMove={handleCanvasMouseMove}
         onMouseLeave={() => setBrushPos(null)}
+        onPointerDown={(e) => {
+          if (interactive) {
+            e.stopPropagation();
+          }
+        }}
         onMouseDown={(e) => {
           if (interactive) {
             e.stopPropagation();
@@ -511,8 +816,46 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       >
         <Excalidraw
           excalidrawAPI={(instance) => setApi(instance)}
-          onChange={(_elements, appState) => {
+          onChange={(elements, appState) => {
             if (isSyncingStickyRef.current || !api) return;
+
+            // Track whether a sticky note (or its bound text) is currently selected
+            if (onStickySelectionChange) {
+              const selectedIds = Object.keys(appState.selectedElementIds || {}).filter(
+                (id) => appState.selectedElementIds[id]
+              );
+              let activeStickyId: string | null = null;
+              for (const id of selectedIds) {
+                if (stickyMetaRef.current.has(id)) {
+                  activeStickyId = id;
+                  break;
+                }
+                const el = elements.find((e) => e.id === id && !e.isDeleted) as any;
+                if (el?.containerId && stickyMetaRef.current.has(el.containerId)) {
+                  activeStickyId = el.containerId;
+                  break;
+                }
+              }
+              if (activeStickyId !== lastStickySelIdRef.current) {
+                lastStickySelIdRef.current = activeStickyId;
+                if (activeStickyId) {
+                  const rectEl = elements.find(
+                    (e) => e.id === activeStickyId && !e.isDeleted
+                  ) as any;
+                  const boundText = elements.find(
+                    (e: any) =>
+                      e.type === "text" && e.containerId === activeStickyId && !e.isDeleted
+                  ) as any;
+                  onStickySelectionChange(true, {
+                    backgroundColor: rectEl?.backgroundColor,
+                    strokeColor: boundText?.strokeColor,
+                  });
+                } else {
+                  onStickySelectionChange(false);
+                }
+              }
+            }
+
             if ((appState as any).editingTextElement || (appState as any).draggingElement) {
               return;
             }
@@ -624,17 +967,19 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
         {isCustomTool && activeTool === "step" && (
           <div
             className="custom-tool-layer custom-tool-layer--step"
-            onMouseDown={handleStepClick}
+            onPointerDown={handleStepPointerDown}
+            onMouseDown={(e) => e.stopPropagation()}
           />
         )}
 
         {isCustomTool && activeTool === "mosaic" && (
           <div
             className="custom-tool-layer custom-tool-layer--mosaic"
-            onMouseDown={handleMosaicMouseDown}
-            onMouseMove={handleMosaicMouseMove}
-            onMouseUp={handleMosaicMouseUp}
-            onMouseLeave={handleMosaicMouseUp}
+            onPointerDown={handleMosaicPointerDown}
+            onPointerMove={handleMosaicPointerMove}
+            onPointerUp={handleMosaicPointerUp}
+            onPointerCancel={handleMosaicPointerUp}
+            onMouseDown={(e) => e.stopPropagation()}
           >
             {mosaicDrag && mosaicDrag.width > 2 && mosaicDrag.height > 2 && (
               <div
@@ -652,10 +997,11 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
         {isCustomTool && activeTool === "sticky" && (
           <div
             className="custom-tool-layer custom-tool-layer--mosaic"
-            onMouseDown={handleStickyMouseDown}
-            onMouseMove={handleStickyMouseMove}
-            onMouseUp={handleStickyMouseUp}
-            onMouseLeave={handleStickyMouseUp}
+            onPointerDown={handleStickyPointerDown}
+            onPointerMove={handleStickyPointerMove}
+            onPointerUp={handleStickyPointerUp}
+            onPointerCancel={handleStickyPointerUp}
+            onMouseDown={(e) => e.stopPropagation()}
           >
             {stickyDrag && stickyDrag.width > 4 && stickyDrag.height > 4 && (
               <div

@@ -41,6 +41,14 @@ export interface Messages {
   mosaicFine: string;
   mosaicMedium: string;
   mosaicCoarse: string;
+  mosaicPatternPixel: string;
+  mosaicPatternBlur: string;
+  mosaicPatternZebra: string;
+  mosaicPatternMushroom: string;
+  mosaicPatternConfetti: string;
+  mosaicPatternHatch: string;
+  stickyTextColorLabel: string;
+  stickyBgColorLabel: string;
   nextStepLabel: (n: number) => string;
   resetToOne: string;
 
@@ -148,6 +156,14 @@ const en: Messages = {
   mosaicFine: "Fine",
   mosaicMedium: "Medium",
   mosaicCoarse: "Coarse",
+  mosaicPatternPixel: "Pixel Mosaic",
+  mosaicPatternBlur: "Frosted Blur",
+  mosaicPatternZebra: "Zebra Stripes",
+  mosaicPatternMushroom: "Yellow Mushroom Dots",
+  mosaicPatternConfetti: "Pastel Confetti",
+  mosaicPatternHatch: "Sketch Hatch",
+  stickyTextColorLabel: "Text",
+  stickyBgColorLabel: "Card",
   nextStepLabel: (n) => `Next: ${n}`,
   resetToOne: "Reset to 1",
 
@@ -253,6 +269,14 @@ const zhCN: Messages = {
   mosaicFine: "细颗粒",
   mosaicMedium: "中颗粒",
   mosaicCoarse: "粗颗粒",
+  mosaicPatternPixel: "经典像素",
+  mosaicPatternBlur: "毛玻璃模糊",
+  mosaicPatternZebra: "斑马纹",
+  mosaicPatternMushroom: "黄色香菇点点",
+  mosaicPatternConfetti: "彩虹糖豆",
+  mosaicPatternHatch: "手绘斜线",
+  stickyTextColorLabel: "文字",
+  stickyBgColorLabel: "背景",
   nextStepLabel: (n) => `下一序号: ${n}`,
   resetToOne: "重置为 1",
 

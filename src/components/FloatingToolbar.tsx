@@ -1,6 +1,11 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { getMessages } from "../i18n";
-import type { AnnotationStyle, AnnotationTool, Rect } from "../types/capture";
+import type {
+  AnnotationStyle,
+  AnnotationTool,
+  MosaicPattern,
+  Rect,
+} from "../types/capture";
 
 interface FloatingToolbarProps {
   rect: Rect;
@@ -12,6 +17,7 @@ interface FloatingToolbarProps {
   translationActive: boolean;
   hasTranslation: boolean;
   activeTool: AnnotationTool | null;
+  stickySelected: boolean;
   style: AnnotationStyle;
   nextStepNumber: number;
   onSelectTool: (tool: AnnotationTool) => void;
@@ -32,25 +38,57 @@ const TOOLBAR_GAP = 10;
 
 const STANDARD_COLORS = [
   { value: "#e03131", label: "手绘红" },
-  { value: "#9b8afb", label: "手绘浅紫" },
   { value: "#f08c00", label: "手绘橙" },
   { value: "#2f9e44", label: "手绘绿" },
+  { value: "#1971c2", label: "手绘蓝" },
+  { value: "#9b8afb", label: "手绘紫" },
   { value: "#1e1e1e", label: "炭黑" },
+  { value: "#ff8787", label: "浅珊瑚粉" },
+  { value: "#ffd43b", label: "奶油黄" },
+  { value: "#69db7c", label: "嫩草绿" },
+  { value: "#74c0fc", label: "晴空蓝" },
+  { value: "#d0bfff", label: "柔薰衣草" },
   { value: "#ffffff", label: "纯白" },
 ];
 
 const HIGHLIGHTER_COLORS = [
-  { value: "#ffe066", label: "荧光黄" },
-  { value: "#b197fc", label: "荧光紫" },
-  { value: "#8ce99a", label: "荧光绿" },
-  { value: "#faa2c1", label: "荧光粉" },
+  { value: "#ffe066", label: "柠檬黄" },
+  { value: "#ffd8a8", label: "蜜桃橘" },
+  { value: "#faa2c1", label: "樱花粉" },
+  { value: "#d0bfff", label: "淡薰衣草" },
+  { value: "#99e9f2", label: "冰川青" },
+  { value: "#a5d8ff", label: "晴空浅蓝" },
+  { value: "#8ce99a", label: "薄荷绿" },
+  { value: "#e9ecef", label: "浅雾灰" },
 ];
 
-const STICKY_THEMES = [
-  { bg: "#fff3bf", stroke: "#f08c00", label: "暖黄便利贴" },
-  { bg: "#e5dbff", stroke: "#6965db", label: "淡紫便利贴" },
-  { bg: "#ffdeeb", stroke: "#e64980", label: "樱粉便利贴" },
-  { bg: "#d3f9d8", stroke: "#2f9e44", label: "薄荷便利贴" },
+const STICKY_TEXT_COLORS = [
+  { value: "#1e1e1e", label: "炭黑文字" },
+  { value: "#495057", label: "柔灰文字" },
+  { value: "#e03131", label: "手绘红文字" },
+  { value: "#d9480f", label: "暖橘文字" },
+  { value: "#2f9e44", label: "森林绿文字" },
+  { value: "#6c5ce7", label: "浅紫文字" },
+  { value: "#ffffff", label: "纯白文字" },
+];
+
+const STICKY_BG_COLORS = [
+  { value: "#fff3bf", border: "#f59f00", label: "奶油黄便签" },
+  { value: "#e5dbff", border: "#9b8afb", label: "淡紫便签" },
+  { value: "#ffdeeb", border: "#f06595", label: "樱粉便签" },
+  { value: "#d3f9d8", border: "#40c057", label: "薄荷便签" },
+  { value: "#d0ebff", border: "#4dabf7", label: "晴空蓝便签" },
+  { value: "#ffe8cc", border: "#ff922b", label: "蜜桃杏便签" },
+  { value: "#ffffff", border: "#ced4da", label: "纯白便签" },
+];
+
+const MOSAIC_PATTERNS: Array<{ id: MosaicPattern; swatchClass: string }> = [
+  { id: "pixel", swatchClass: "mosaic-swatch--pixel" },
+  { id: "blur", swatchClass: "mosaic-swatch--blur" },
+  { id: "zebra", swatchClass: "mosaic-swatch--zebra" },
+  { id: "mushroom", swatchClass: "mosaic-swatch--mushroom" },
+  { id: "confetti", swatchClass: "mosaic-swatch--confetti" },
+  { id: "hatch", swatchClass: "mosaic-swatch--hatch" },
 ];
 
 const STROKE_WIDTHS: Array<{ value: 1 | 2 | 4; dotSize: number; label: string }> = [
@@ -243,6 +281,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   translationActive,
   hasTranslation,
   activeTool,
+  stickySelected,
   style,
   nextStepNumber,
   onSelectTool,
@@ -259,6 +298,25 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   const t = getMessages(language);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [toolbarWidth, setToolbarWidth] = useState<number>(0);
+
+  // Commit any active Excalidraw textarea cleanly before firing toolbar actions
+  // so the very first click ALWAYS registers reliably.
+  const runAction = (fn: () => void) => {
+    const activeEl = document.activeElement as HTMLElement | null;
+    if (activeEl && (activeEl.tagName === "TEXTAREA" || activeEl.tagName === "INPUT")) {
+      activeEl.blur();
+    }
+    fn();
+  };
+
+  const stopToolbarPointer = (e: React.PointerEvent) => {
+    e.stopPropagation();
+  };
+
+  const stopToolbarMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
 
   useLayoutEffect(() => {
     if (toolbarRef.current) {
@@ -287,14 +345,32 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     left = Math.max(12, viewportWidth - effectiveWidth - 12);
   }
 
+  const isSticky = activeTool === "sticky" || (activeTool === "selection" && stickySelected);
   const showStylePopover =
-    activeTool !== null && activeTool !== "selection" && activeTool !== "eraser";
+    isSticky ||
+    (activeTool !== null && activeTool !== "selection" && activeTool !== "eraser");
   const isHighlighter = activeTool === "highlighter";
   const isText = activeTool === "text";
-  const isSticky = activeTool === "sticky";
   const isStep = activeTool === "step";
   const isMosaic = activeTool === "mosaic";
   const colorPalette = isHighlighter ? HIGHLIGHTER_COLORS : STANDARD_COLORS;
+
+  const mosaicPatternLabel = (id: MosaicPattern) => {
+    switch (id) {
+      case "pixel":
+        return t.mosaicPatternPixel;
+      case "blur":
+        return t.mosaicPatternBlur;
+      case "zebra":
+        return t.mosaicPatternZebra;
+      case "mushroom":
+        return t.mosaicPatternMushroom;
+      case "confetti":
+        return t.mosaicPatternConfetti;
+      case "hatch":
+        return t.mosaicPatternHatch;
+    }
+  };
 
   let popoverTop = placedAbove
     ? top - POPOVER_HEIGHT - 8
@@ -331,43 +407,81 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         <div
           className="style-popover"
           style={{ left, top: popoverTop }}
-          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={stopToolbarPointer}
+          onMouseDown={stopToolbarMouseDown}
           onDoubleClick={(e) => e.stopPropagation()}
         >
           {isMosaic ? (
-            <div className="style-group">
-              {MOSAIC_SIZES.map((m) => (
-                <button
-                  key={m.value}
-                  type="button"
-                  className={`roughness-btn ${
-                    style.mosaicBlockSize === m.value ? "roughness-btn--active" : ""
-                  }`}
-                  onClick={() => onChangeStyle({ mosaicBlockSize: m.value })}
-                >
-                  {m.value === 8 ? t.mosaicFine : m.value === 14 ? t.mosaicMedium : t.mosaicCoarse}
-                </button>
-              ))}
-            </div>
+            <>
+              <div className="style-group">
+                {MOSAIC_PATTERNS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`mosaic-swatch ${p.swatchClass} ${
+                      style.mosaicPattern === p.id ? "mosaic-swatch--active" : ""
+                    }`}
+                    title={mosaicPatternLabel(p.id)}
+                    onClick={() => runAction(() => onChangeStyle({ mosaicPattern: p.id }))}
+                  />
+                ))}
+              </div>
+              <div className="toolbar-divider" />
+              <div className="style-group">
+                {MOSAIC_SIZES.map((m) => (
+                  <button
+                    key={m.value}
+                    type="button"
+                    className={`roughness-btn ${
+                      style.mosaicBlockSize === m.value ? "roughness-btn--active" : ""
+                    }`}
+                    onClick={() => runAction(() => onChangeStyle({ mosaicBlockSize: m.value }))}
+                  >
+                    {m.value === 8 ? t.mosaicFine : m.value === 14 ? t.mosaicMedium : t.mosaicCoarse}
+                  </button>
+                ))}
+              </div>
+            </>
           ) : isSticky ? (
-            <div className="style-group">
-              {STICKY_THEMES.map((t) => (
-                <button
-                  key={t.bg}
-                  type="button"
-                  className={`color-swatch ${
-                    style.backgroundColor.toLowerCase() === t.bg.toLowerCase()
-                      ? "color-swatch--active"
-                      : ""
-                  }`}
-                  style={{ backgroundColor: t.bg, borderColor: t.stroke }}
-                  title={t.label}
-                  onClick={() =>
-                    onChangeStyle({ backgroundColor: t.bg, strokeColor: t.stroke })
-                  }
-                />
-              ))}
-            </div>
+            <>
+              <div className="style-group">
+                <span className="style-group-label">{t.stickyTextColorLabel}</span>
+                {STICKY_TEXT_COLORS.map((c) => (
+                  <button
+                    key={c.value}
+                    type="button"
+                    className={`color-swatch ${
+                      style.strokeColor.toLowerCase() === c.value.toLowerCase()
+                        ? "color-swatch--active"
+                        : ""
+                    }`}
+                    style={{ backgroundColor: c.value }}
+                    title={c.label}
+                    onClick={() => runAction(() => onChangeStyle({ strokeColor: c.value }))}
+                  />
+                ))}
+              </div>
+              <div className="toolbar-divider" />
+              <div className="style-group">
+                <span className="style-group-label">{t.stickyBgColorLabel}</span>
+                {STICKY_BG_COLORS.map((c) => (
+                  <button
+                    key={c.value}
+                    type="button"
+                    className={`color-swatch color-swatch--card ${
+                      style.backgroundColor.toLowerCase() === c.value.toLowerCase()
+                        ? "color-swatch--active"
+                        : ""
+                    }`}
+                    style={{ backgroundColor: c.value, borderColor: c.border }}
+                    title={c.label}
+                    onClick={() =>
+                      runAction(() => onChangeStyle({ backgroundColor: c.value }))
+                    }
+                  />
+                ))}
+              </div>
+            </>
           ) : (
             <div className="style-group">
               {colorPalette.map((c) => (
@@ -381,7 +495,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                   }`}
                   style={{ backgroundColor: c.value }}
                   title={c.label}
-                  onClick={() => onChangeStyle({ strokeColor: c.value })}
+                  onClick={() => runAction(() => onChangeStyle({ strokeColor: c.value }))}
                 />
               ))}
             </div>
@@ -395,7 +509,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 type="button"
                 className="roughness-btn"
                 title={t.resetToOne}
-                onClick={onResetStepNumber}
+                onClick={() => runAction(onResetStepNumber)}
               >
                 {t.resetToOne}
               </button>
@@ -414,7 +528,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                       style.strokeWidth === w.value ? "stroke-btn--active" : ""
                     }`}
                     title={`线宽：${w.label}`}
-                    onClick={() => onChangeStyle({ strokeWidth: w.value })}
+                    onClick={() => runAction(() => onChangeStyle({ strokeWidth: w.value }))}
                   >
                     <span
                       className="stroke-dot"
@@ -432,7 +546,8 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         ref={toolbarRef}
         className="floating-toolbar"
         style={{ left, top, visibility: toolbarWidth ? "visible" : "hidden" }}
-        onMouseDown={(e) => e.stopPropagation()}
+        onPointerDown={stopToolbarPointer}
+        onMouseDown={stopToolbarMouseDown}
         onDoubleClick={(e) => e.stopPropagation()}
       >
         <div className="toolbar-group">
@@ -445,7 +560,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
               }`}
               title={label}
               disabled={busy}
-              onClick={() => onSelectTool(id)}
+              onClick={() => runAction(() => onSelectTool(id))}
             >
               <Icon />
             </button>
@@ -460,7 +575,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             className="toolbar-btn"
             title={t.toolUndo}
             disabled={busy}
-            onClick={onUndo}
+            onClick={() => runAction(onUndo)}
           >
             <SketchUndoIcon />
           </button>
@@ -469,7 +584,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             className="toolbar-btn"
             title={t.toolRedo}
             disabled={busy}
-            onClick={onRedo}
+            onClick={() => runAction(onRedo)}
           >
             <SketchRedoIcon />
           </button>
@@ -485,7 +600,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             } ${translating ? "toolbar-btn--loading" : ""}`}
             title={hasTranslation ? t.toolToggleTranslation : t.toolTranslate}
             disabled={busy || translating}
-            onClick={onTranslate}
+            onClick={() => runAction(onTranslate)}
           >
             <SketchTranslateIcon />
           </button>
@@ -494,7 +609,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             className="toolbar-btn"
             title={t.toolPin}
             disabled={busy}
-            onClick={onPin}
+            onClick={() => runAction(onPin)}
           >
             <SketchPinIcon />
           </button>
@@ -503,7 +618,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             className="toolbar-btn"
             title={t.toolSave}
             disabled={busy}
-            onClick={onSave}
+            onClick={() => runAction(onSave)}
           >
             <SketchDownloadIcon />
           </button>
@@ -512,7 +627,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             className="toolbar-btn"
             title={t.toolCopy}
             disabled={busy}
-            onClick={onCopy}
+            onClick={() => runAction(onCopy)}
           >
             <SketchCopyIcon />
           </button>
@@ -521,7 +636,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             className="toolbar-btn"
             title={t.toolCancel}
             disabled={busy}
-            onClick={onCancel}
+            onClick={() => runAction(onCancel)}
           >
             <SketchCloseIcon />
           </button>
@@ -530,7 +645,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             className="toolbar-btn"
             title={t.toolDone}
             disabled={busy}
-            onClick={onCopy}
+            onClick={() => runAction(onCopy)}
           >
             <SketchCheckIcon />
           </button>

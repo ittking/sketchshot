@@ -49,6 +49,7 @@ const DEFAULT_STYLE: AnnotationStyle = {
   strokeWidth: 2,
   roughness: 1,
   mosaicBlockSize: 8,
+  mosaicPattern: "pixel",
 };
 
 function clamp(val: number, min: number, max: number): number {
@@ -101,8 +102,9 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   const [lastHighlighterColor, setLastHighlighterColor] = useState<string>("#ffe066");
   const [lastStickyTheme, setLastStickyTheme] = useState<{ bg: string; stroke: string }>({
     bg: "#fff3bf",
-    stroke: "#f08c00",
+    stroke: "#1e1e1e",
   });
+  const [stickySelected, setStickySelected] = useState(false);
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
   const currentHexRef = useRef<string>("#000000");
 
@@ -127,6 +129,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     setBusy(false);
     setErrorMsg(null);
     setActiveTool(null);
+    setStickySelected(false);
     setNextStepNumber(1);
     setTranslating(false);
     setTranslatedBlocks([]);
@@ -189,10 +192,15 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
 
   const handleChangeStyle = useCallback(
     (patch: Partial<AnnotationStyle>) => {
+      const isStickyContext =
+        activeTool === "sticky" || (activeTool === "selection" && stickySelected);
       setStyle((prev) => {
         const next = { ...prev, ...patch };
-        if (activeTool === "sticky" && patch.backgroundColor && patch.strokeColor) {
-          setLastStickyTheme({ bg: patch.backgroundColor, stroke: patch.strokeColor });
+        if (isStickyContext) {
+          setLastStickyTheme((prevTheme) => ({
+            bg: patch.backgroundColor ?? prevTheme.bg,
+            stroke: patch.strokeColor ?? prevTheme.stroke,
+          }));
         } else if (patch.strokeColor) {
           if (activeTool === "highlighter") {
             setLastHighlighterColor(patch.strokeColor);
@@ -202,8 +210,33 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
         }
         return next;
       });
+      if (isStickyContext && (patch.strokeColor || patch.backgroundColor)) {
+        sketchRef.current?.applyStickyStyle({
+          strokeColor: patch.strokeColor,
+          backgroundColor: patch.backgroundColor,
+        });
+      }
     },
-    [activeTool]
+    [activeTool, stickySelected]
+  );
+
+  const handleStickyCreated = useCallback(() => {
+    setActiveTool("selection");
+    setStickySelected(true);
+  }, []);
+
+  const handleStickySelectionChange = useCallback(
+    (selected: boolean, colors?: { strokeColor?: string; backgroundColor?: string }) => {
+      setStickySelected(selected);
+      if (selected && colors) {
+        setStyle((prev) => ({
+          ...prev,
+          backgroundColor: colors.backgroundColor || prev.backgroundColor,
+          strokeColor: colors.strokeColor || lastStickyTheme.stroke,
+        }));
+      }
+    },
+    [lastStickyTheme.stroke]
   );
 
   const exportWithAnnotations = useCallback(
@@ -489,7 +522,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     }
     if (e.button !== 0) return;
 
-    if (activeTool !== null && activeTool !== "selection" && rect) {
+    if (activeTool !== null && rect) {
       return;
     }
 
@@ -613,6 +646,8 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
               selectionRect={rect}
               nextStepNumber={nextStepNumber}
               onStepPlaced={() => setNextStepNumber((n) => n + 1)}
+              onStickyCreated={handleStickyCreated}
+              onStickySelectionChange={handleStickySelectionChange}
             />
 
             <div
@@ -642,6 +677,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
               translationActive={showTranslation && translatedBlocks.length > 0}
               hasTranslation={translatedBlocks.length > 0}
               activeTool={activeTool}
+              stickySelected={stickySelected}
               style={style}
               nextStepNumber={nextStepNumber}
               onSelectTool={handleSelectTool}

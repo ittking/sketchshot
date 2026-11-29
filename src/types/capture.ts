@@ -34,12 +34,21 @@ export type AnnotationTool =
   | "mosaic"
   | "eraser";
 
+export type MosaicPattern =
+  | "pixel"
+  | "blur"
+  | "zebra"
+  | "mushroom"
+  | "confetti"
+  | "hatch";
+
 export interface AnnotationStyle {
   strokeColor: string;
   backgroundColor: string;
   strokeWidth: 1 | 2 | 4;
   roughness: 1 | 2;
   mosaicBlockSize: 8 | 14 | 22;
+  mosaicPattern: MosaicPattern;
 }
 
 export interface AppSettings {
