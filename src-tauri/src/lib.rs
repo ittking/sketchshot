@@ -1,0 +1,630 @@
+mod capture;
+mod clipboard;
+
+use capture::{
+    capture_all_screens, crop_rgba_region, CaptureMeta, CaptureState, ScreenFrame, ScreenTarget,
+};
+use clipboard::{save_rgba_to_desktop, write_rgba_to_clipboard};
+use std::time::Duration;
+use tauri::{
+    http::{header, Response, StatusCode},
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
+};
+#[cfg(not(target_os = "macos"))]
+use tauri::{LogicalPosition, LogicalSize};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+fn overlay_label(screen_index: usize) -> String {
+    format!("overlay-{screen_index}")
+}
+
+#[cfg(target_os = "macos")]
+fn configure_macos_overlay_window(window: &tauri::WebviewWindow) {
+    use objc2_app_kit::{NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior};
+
+    if let Ok(ns_win_ptr) = window.ns_window() {
+        unsafe {
+            let ns_window = &*(ns_win_ptr as *const NSWindow);
+            ns_window.setHidesOnDeactivate(false);
+            ns_window.setAnimationBehavior(NSWindowAnimationBehavior::None);
+            // NSScreenSaverWindowLevel (1000) sits above the menu bar, Dock, and fullscreen apps
+            ns_window.setLevel(1000);
+            let behavior = NSWindowCollectionBehavior::MoveToActiveSpace
+                | NSWindowCollectionBehavior::FullScreenAuxiliary
+                | NSWindowCollectionBehavior::Stationary
+                | NSWindowCollectionBehavior::IgnoresCycle;
+            ns_window.setCollectionBehavior(behavior);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn apply_macos_window_frame(window: &tauri::WebviewWindow, frame: ScreenFrame) {
+    use objc2_app_kit::NSWindow;
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+    if let Ok(ns_win_ptr) = window.ns_window() {
+        unsafe {
+            let ns_window = &*(ns_win_ptr as *const NSWindow);
+            let rect = NSRect::new(
+                NSPoint::new(frame.origin_x, frame.origin_y),
+                NSSize::new(frame.width, frame.height),
+            );
+            ns_window.setFrame_display(rect, false);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn resolve_macos_screens(app: &AppHandle) -> (Vec<ScreenTarget>, usize) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSEvent, NSScreen};
+    use std::sync::mpsc;
+
+    let (tx, rx) = mpsc::channel();
+    let _ = app.run_on_main_thread(move || {
+        let result = MainThreadMarker::new().map(|mtm| {
+            let mouse = NSEvent::mouseLocation();
+            let screens = NSScreen::screens(mtm);
+            let count = screens.count();
+            if count == 0 {
+                return (Vec::new(), 0);
+            }
+            let primary_h = screens.objectAtIndex(0).frame().size.height;
+            let mut active_idx = 0usize;
+            let mut list = Vec::with_capacity(count);
+
+            for i in 0..count {
+                let s = screens.objectAtIndex(i);
+                let f = s.frame();
+                if mouse.x >= f.origin.x
+                    && mouse.x < f.origin.x + f.size.width
+                    && mouse.y >= f.origin.y
+                    && mouse.y < f.origin.y + f.size.height
+                {
+                    active_idx = i;
+                }
+
+                let cg_center_x = (f.origin.x + f.size.width / 2.0).round() as i32;
+                let cg_center_y =
+                    (primary_h - (f.origin.y + f.size.height / 2.0)).round() as i32;
+
+                list.push(ScreenTarget {
+                    screen_index: i,
+                    cg_center_x,
+                    cg_center_y,
+                    frame: ScreenFrame {
+                        origin_x: f.origin.x,
+                        origin_y: f.origin.y,
+                        width: f.size.width,
+                        height: f.size.height,
+                    },
+                });
+            }
+
+            (list, active_idx)
+        });
+        let _ = tx.send(result.unwrap_or_default());
+    });
+
+    rx.recv().unwrap_or_default()
+}
+
+fn ensure_overlay_window(
+    app: &AppHandle,
+    screen_index: usize,
+    initial_frame: Option<ScreenFrame>,
+) -> Result<tauri::WebviewWindow, String> {
+    let label = overlay_label(screen_index);
+    if let Some(existing) = app.get_webview_window(&label) {
+        return Ok(existing);
+    }
+
+    let url = format!("index.html?screen={screen_index}");
+    let (init_w, init_h) = initial_frame
+        .map(|f| (f.width, f.height))
+        .unwrap_or((1280.0, 800.0));
+
+    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
+        .title(format!("SketchShot #{screen_index}"))
+        .inner_size(init_w, init_h)
+        .visible(false)
+        .decorations(false)
+        .resizable(false)
+        .shadow(false)
+        .skip_taskbar(true)
+        .build()
+        .map_err(|e| format!("Failed to create overlay window {label}: {e}"))?;
+
+    #[cfg(target_os = "macos")]
+    {
+        let win_clone = window.clone();
+        let _ = app.run_on_main_thread(move || {
+            configure_macos_overlay_window(&win_clone);
+            if let Some(f) = initial_frame {
+                apply_macos_window_frame(&win_clone, f);
+            }
+        });
+    }
+
+    Ok(window)
+}
+
+#[cfg(target_os = "macos")]
+fn prepare_macos_hidden_render_window(window: &tauri::WebviewWindow, frame: Option<ScreenFrame>) {
+    use objc2_app_kit::NSWindow;
+
+    configure_macos_overlay_window(window);
+    if let Some(f) = frame {
+        apply_macos_window_frame(window, f);
+    }
+    if let Ok(ns_win_ptr) = window.ns_window() {
+        unsafe {
+            let ns_window = &*(ns_win_ptr as *const NSWindow);
+            // Set alpha to 0 and order front so WKWebView wakes up its GPU compositor
+            // and renders the brand-new screenshot completely invisibly before reveal.
+            ns_window.setAlphaValue(0.0);
+            ns_window.orderFrontRegardless();
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn present_macos_overlay_window(
+    app: &AppHandle,
+    screen_index: usize,
+    make_key: bool,
+) {
+    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWindow};
+
+    let app_handle = app.clone();
+    let label = overlay_label(screen_index);
+    let _ = app.run_on_main_thread(move || {
+        if let Some(window) = app_handle.get_webview_window(&label) {
+            if let Ok(ns_win_ptr) = window.ns_window() {
+                unsafe {
+                    let ns_window = &*(ns_win_ptr as *const NSWindow);
+                    // Window is already ordered front and fully rendered at alpha=0;
+                    // flipping alpha to 1.0 reveals the final frame in a single vsync with zero flicker.
+                    ns_window.setAlphaValue(1.0);
+                    if make_key {
+                        let current_app = NSRunningApplication::currentApplication();
+                        #[allow(deprecated)]
+                        current_app.activateWithOptions(
+                            NSApplicationActivationOptions::ActivateIgnoringOtherApps,
+                        );
+                        ns_window.makeKeyWindow();
+                    }
+                }
+            }
+        }
+    });
+}
+
+fn switch_active_screen_internal(app: &AppHandle, screen_index: usize) {
+    let should_switch = {
+        let state = app.state::<CaptureState>();
+        let mut data = match state.0.lock() {
+            Ok(d) => d,
+            Err(_) => return,
+        };
+        if !data.is_capturing || data.selection_locked || data.active_screen == screen_index {
+            false
+        } else if screen_index < data.captures.len() {
+            data.active_screen = screen_index;
+            true
+        } else {
+            false
+        }
+    };
+
+    if !should_switch {
+        return;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let app_handle = app.clone();
+        let label = overlay_label(screen_index);
+        let _ = app.run_on_main_thread(move || {
+            use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWindow};
+            if let Some(window) = app_handle.get_webview_window(&label) {
+                if let Ok(ns_win_ptr) = window.ns_window() {
+                    unsafe {
+                        let ns_window = &*(ns_win_ptr as *const NSWindow);
+                        let current_app = NSRunningApplication::currentApplication();
+                        #[allow(deprecated)]
+                        current_app.activateWithOptions(
+                            NSApplicationActivationOptions::ActivateIgnoringOtherApps,
+                        );
+                        ns_window.makeKeyAndOrderFront(None);
+                    }
+                }
+            }
+        });
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let label = overlay_label(screen_index);
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.set_focus();
+        }
+    }
+
+    let _ = app.emit("active-screen-changed", screen_index);
+}
+
+/// Native 60Hz monitor & focus tracker on macOS during an active capture session:
+/// 1. Polls NSEvent::mouseLocation() so cross-monitor overlay switching is instant (~16ms) with zero click.
+/// 2. Cancels the capture automatically if the user switches away to another application window
+///    (while switching between SketchShot's own monitor overlays keeps the session alive).
+#[cfg(target_os = "macos")]
+fn start_macos_capture_tracker(app: AppHandle) {
+    std::thread::spawn(move || {
+        use objc2_app_kit::{NSEvent, NSRunningApplication};
+
+        let mut was_active = false;
+
+        loop {
+            let snapshot: Option<(Vec<(usize, ScreenFrame)>, usize, bool)> = {
+                let state = app.state::<CaptureState>();
+                match state.0.lock() {
+                    Ok(data) if data.is_capturing => {
+                        let frames = data
+                            .captures
+                            .iter()
+                            .filter_map(|c| c.screen_frame.map(|f| (c.meta.screen_index, f)))
+                            .collect();
+                        Some((frames, data.active_screen, data.selection_locked))
+                    }
+                    _ => None,
+                }
+            };
+
+            let Some((frames, current_active, locked)) = snapshot else {
+                break;
+            };
+
+            let current_app = NSRunningApplication::currentApplication();
+            let app_is_active = current_app.isActive();
+            if app_is_active {
+                was_active = true;
+            } else if was_active {
+                // User switched focus to another application window -> cancel capture
+                hide_all_overlays(&app);
+                break;
+            }
+
+            if !locked && frames.len() > 1 {
+                let mouse = NSEvent::mouseLocation();
+                for (idx, f) in frames {
+                    if mouse.x >= f.origin_x
+                        && mouse.x < f.origin_x + f.width
+                        && mouse.y >= f.origin_y
+                        && mouse.y < f.origin_y + f.height
+                    {
+                        if idx != current_active {
+                            switch_active_screen_internal(&app, idx);
+                        }
+                        break;
+                    }
+                }
+            }
+
+            std::thread::sleep(Duration::from_millis(16));
+        }
+    });
+}
+
+fn hide_all_overlays(app: &AppHandle) {
+    if let Ok(mut data) = app.state::<CaptureState>().0.lock() {
+        data.is_capturing = false;
+        data.selection_locked = false;
+    }
+    for (label, window) in app.webview_windows() {
+        if label.starts_with("overlay-") {
+            #[cfg(target_os = "macos")]
+            {
+                let win_clone = window.clone();
+                let _ = app.run_on_main_thread(move || {
+                    use objc2_app_kit::NSWindow;
+                    if let Ok(ns_win_ptr) = win_clone.ns_window() {
+                        unsafe {
+                            let ns_window = &*(ns_win_ptr as *const NSWindow);
+                            ns_window.setAlphaValue(0.0);
+                            ns_window.orderOut(None);
+                        }
+                    }
+                });
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = window.hide();
+            }
+        }
+    }
+}
+
+pub fn trigger_capture(app: &AppHandle) -> Result<Vec<CaptureMeta>, String> {
+    hide_all_overlays(app);
+
+    #[cfg(target_os = "macos")]
+    let (targets, active_screen) = resolve_macos_screens(app);
+
+    #[cfg(not(target_os = "macos"))]
+    let (targets, active_screen): (Vec<ScreenTarget>, usize) = (Vec::new(), 0);
+
+    let state = app.state::<CaptureState>();
+    let metas = capture_all_screens(&state, &targets, active_screen)?;
+
+    for meta in &metas {
+        let target_frame = targets
+            .iter()
+            .find(|t| t.screen_index == meta.screen_index)
+            .map(|t| t.frame);
+        let window = ensure_overlay_window(app, meta.screen_index, target_frame)?;
+
+        #[cfg(target_os = "macos")]
+        {
+            let win_clone = window.clone();
+            let _ = app.run_on_main_thread(move || {
+                prepare_macos_hidden_render_window(&win_clone, target_frame);
+            });
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = target_frame;
+            let _ = window.set_position(LogicalPosition::new(
+                meta.monitor_x as f64,
+                meta.monitor_y as f64,
+            ));
+            let _ = window.set_size(LogicalSize::new(meta.logical_width, meta.logical_height));
+        }
+
+        let label = overlay_label(meta.screen_index);
+        let _ = app.emit_to(&label, "capture-ready", meta);
+    }
+
+    #[cfg(target_os = "macos")]
+    start_macos_capture_tracker(app.clone());
+
+    Ok(metas)
+}
+
+#[tauri::command]
+fn overlay_ready(
+    app: AppHandle,
+    state: tauri::State<CaptureState>,
+    screen_index: usize,
+) -> Result<(), String> {
+    let is_active = {
+        let data = state
+            .0
+            .lock()
+            .map_err(|_| "Failed to lock capture state".to_string())?;
+        if !data.is_capturing {
+            return Ok(());
+        }
+        data.active_screen == screen_index
+    };
+
+    #[cfg(target_os = "macos")]
+    {
+        present_macos_overlay_window(&app, screen_index, is_active);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let label = overlay_label(screen_index);
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.set_always_on_top(true);
+            window.show().map_err(|e| e.to_string())?;
+            if is_active {
+                let _ = window.set_focus();
+            }
+        }
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+fn set_active_screen(app: AppHandle, screen_index: usize) {
+    switch_active_screen_internal(&app, screen_index);
+}
+
+#[tauri::command]
+fn set_selection_locked(state: tauri::State<CaptureState>, locked: bool) -> Result<(), String> {
+    let mut data = state
+        .0
+        .lock()
+        .map_err(|_| "Failed to lock capture state".to_string())?;
+    data.selection_locked = locked;
+    Ok(())
+}
+
+#[tauri::command]
+fn start_capture(app: AppHandle) -> Result<Vec<CaptureMeta>, String> {
+    trigger_capture(&app)
+}
+
+#[tauri::command]
+fn get_capture_meta(
+    state: tauri::State<CaptureState>,
+    screen_index: usize,
+) -> Result<Option<CaptureMeta>, String> {
+    let data = state
+        .0
+        .lock()
+        .map_err(|_| "Failed to lock capture state".to_string())?;
+    Ok(data.captures.get(screen_index).map(|c| {
+        let mut meta = c.meta.clone();
+        meta.is_active = data.active_screen == screen_index;
+        meta
+    }))
+}
+
+#[tauri::command]
+fn cancel_capture(app: AppHandle) {
+    hide_all_overlays(&app);
+}
+
+#[tauri::command]
+fn copy_region(
+    app: AppHandle,
+    state: tauri::State<CaptureState>,
+    screen_index: usize,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    let cropped = crop_rgba_region(&state, screen_index, x, y, width, height)?;
+    write_rgba_to_clipboard(&cropped)?;
+    hide_all_overlays(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn save_region(
+    app: AppHandle,
+    state: tauri::State<CaptureState>,
+    screen_index: usize,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<String, String> {
+    let cropped = crop_rgba_region(&state, screen_index, x, y, width, height)?;
+    let saved_path = save_rgba_to_desktop(&cropped)?;
+    hide_all_overlays(&app);
+    Ok(saved_path)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .manage(CaptureState::default())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        let app_handle = app.clone();
+                        std::thread::spawn(move || {
+                            if let Err(err) = trigger_capture(&app_handle) {
+                                eprintln!("[SketchShot] capture failed: {err}");
+                            }
+                        });
+                    }
+                })
+                .build(),
+        )
+        .register_uri_scheme_protocol("sketchshot", |ctx, request| {
+            let path = request.uri().path();
+            // Expected path: /screen/<index>.bmp
+            let screen_index: usize = path
+                .trim_start_matches("/screen/")
+                .trim_end_matches(".bmp")
+                .parse()
+                .unwrap_or(0);
+
+            let app = ctx.app_handle();
+            let state = app.state::<CaptureState>();
+            let bytes = match state.0.lock() {
+                Ok(data) => data
+                    .captures
+                    .get(screen_index)
+                    .map(|c| c.bmp_bytes.clone())
+                    .unwrap_or_default(),
+                Err(_) => Vec::new(),
+            };
+
+            if bytes.is_empty() {
+                return Response::builder()
+                    .status(StatusCode::NOT_FOUND)
+                    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                    .body(Vec::new())
+                    .unwrap();
+            }
+
+            Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, "image/bmp")
+                .header(header::CACHE_CONTROL, "no-store")
+                .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                .body(bytes)
+                .unwrap()
+        })
+        .setup(|app| {
+            // 1. Set Accessory policy BEFORE creating any window on macOS
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            // 2. Pre-warm one hidden overlay window per connected monitor at exact bounds
+            let monitor_count = app
+                .available_monitors()
+                .map(|m| m.len().max(1))
+                .unwrap_or(1);
+
+            for idx in 0..monitor_count {
+                let _ = ensure_overlay_window(app.handle(), idx, None)?;
+            }
+
+            // Register global shortcut: Cmd+Shift+O on macOS (Ctrl+Shift+O elsewhere)
+            #[cfg(target_os = "macos")]
+            let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::KeyO);
+            #[cfg(not(target_os = "macos"))]
+            let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
+
+            if let Err(err) = app.global_shortcut().register(shortcut) {
+                eprintln!("[SketchShot] failed to register global shortcut: {err}");
+            }
+
+            // Setup system tray icon & menu
+            let capture_item =
+                MenuItem::with_id(app, "capture", "开始截图 (⌘⇧O)", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "退出 SketchShot", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&capture_item, &quit_item])?;
+
+            let mut tray_builder = TrayIconBuilder::new()
+                .menu(&menu)
+                .tooltip("SketchShot — 手绘截图工具")
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "capture" => {
+                        let app_handle = app.clone();
+                        std::thread::spawn(move || {
+                            if let Err(err) = trigger_capture(&app_handle) {
+                                eprintln!("[SketchShot] tray capture failed: {err}");
+                            }
+                        });
+                    }
+                    "quit" => {
+                        app.exit(0);
+                    }
+                    _ => {}
+                });
+
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray_builder = tray_builder.icon(icon);
+            }
+            tray_builder.build(app)?;
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            start_capture,
+            overlay_ready,
+            set_active_screen,
+            set_selection_locked,
+            get_capture_meta,
+            cancel_capture,
+            copy_region,
+            save_region
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
