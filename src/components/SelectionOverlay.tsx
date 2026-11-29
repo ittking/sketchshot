@@ -393,6 +393,20 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
 
       if (!isActive) return;
 
+      // Backspace / Delete removes currently selected annotation element(s) (undoable with ⌘Z)
+      if (
+        (e.key === "Backspace" || e.key === "Delete") &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey
+      ) {
+        if (sketchRef.current?.deleteSelected()) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+      }
+
       // Press 'C' while magnifier is visible to copy the sampled HEX color
       if (
         !e.metaKey &&

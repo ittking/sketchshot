@@ -27,6 +27,7 @@ export interface SketchCanvasHandle {
   hasAnnotations: () => boolean;
   isDrawingLinearOrText: () => boolean;
   clearSelection: () => void;
+  deleteSelected: () => boolean;
   applyStickyStyle: (patch: { strokeColor?: string; backgroundColor?: string }) => void;
 }
 
@@ -410,6 +411,47 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
             },
           });
           api.setActiveTool({ type: "selection", locked: false });
+        },
+        deleteSelected: () => {
+          if (!api) return false;
+          const appState = api.getAppState() as any;
+          if (appState?.editingTextElement) return false;
+
+          const selectedIds = new Set(
+            Object.keys(appState?.selectedElementIds || {}).filter(
+              (id) => appState.selectedElementIds[id]
+            )
+          );
+          if (selectedIds.size === 0) return false;
+
+          const sceneEls = api.getSceneElements();
+          // Also delete bound text belonging to any selected container (sticky notes, step badges, shapes)
+          for (const el of sceneEls as any[]) {
+            if (!el.isDeleted && el.containerId && selectedIds.has(el.containerId)) {
+              selectedIds.add(el.id);
+            }
+          }
+
+          let removed = false;
+          const nextElements = sceneEls.map((el: any) => {
+            if (!el.isDeleted && selectedIds.has(el.id)) {
+              removed = true;
+              return { ...el, isDeleted: true };
+            }
+            return el;
+          });
+
+          if (!removed) return false;
+
+          api.updateScene({
+            elements: nextElements,
+            appState: {
+              selectedElementIds: {},
+              selectedGroupIds: {},
+            },
+            captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+          });
+          return true;
         },
         applyStickyStyle: (patch) => {
           if (!api) return;
