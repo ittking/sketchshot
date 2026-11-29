@@ -4,7 +4,10 @@ mod clipboard;
 use capture::{
     capture_all_screens, crop_rgba_region, CaptureMeta, CaptureState, ScreenFrame, ScreenTarget,
 };
-use clipboard::{save_rgba_to_desktop, write_rgba_to_clipboard};
+use clipboard::{
+    save_png_bytes_to_desktop, save_rgba_to_desktop, write_png_bytes_to_clipboard,
+    write_rgba_to_clipboard,
+};
 use std::time::Duration;
 use tauri::{
     http::{header, Response, StatusCode},
@@ -504,6 +507,20 @@ fn save_region(
     Ok(saved_path)
 }
 
+#[tauri::command]
+fn copy_annotated_png(app: AppHandle, png_bytes: Vec<u8>) -> Result<(), String> {
+    write_png_bytes_to_clipboard(&png_bytes)?;
+    hide_all_overlays(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn save_annotated_png(app: AppHandle, png_bytes: Vec<u8>) -> Result<String, String> {
+    let saved_path = save_png_bytes_to_desktop(&png_bytes)?;
+    hide_all_overlays(&app);
+    Ok(saved_path)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -623,7 +640,9 @@ pub fn run() {
             get_capture_meta,
             cancel_capture,
             copy_region,
-            save_region
+            save_region,
+            copy_annotated_png,
+            save_annotated_png
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

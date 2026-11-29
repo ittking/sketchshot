@@ -75,6 +75,67 @@ body,
   z-index: 10;
 }
 
+.selection-box--annotating {
+  cursor: crosshair;
+}
+
+/* Headless Excalidraw canvas overlaid 1:1 inside the selection box */
+.sketch-canvas-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.sketch-canvas-host--active {
+  pointer-events: auto;
+}
+
+.sketch-canvas-host .excalidraw {
+  width: 100% !important;
+  height: 100% !important;
+  background: transparent !important;
+  --color-surface-lowest: transparent !important;
+}
+
+.sketch-canvas-host .excalidraw__canvas {
+  background: transparent !important;
+}
+
+/* Strip all built-in Excalidraw menus/toolbars/sidebars/mobile misc tools; keep only pure canvas & text editor */
+body .sketch-canvas-host .excalidraw .layer-ui__wrapper,
+body .sketch-canvas-host .excalidraw .layer-ui__wrapper__top-right,
+body .sketch-canvas-host .excalidraw .layer-ui__wrapper__footer,
+body .sketch-canvas-host .excalidraw .layer-ui__library,
+body .sketch-canvas-host .excalidraw .FixedSideContainer,
+body .sketch-canvas-host .excalidraw .App-menu,
+body .sketch-canvas-host .excalidraw .App-toolbar,
+body .sketch-canvas-host .excalidraw .App-toolbar--mobile,
+body .sketch-canvas-host .excalidraw .App-toolbar-container,
+body .sketch-canvas-host .excalidraw .App-toolbar-content,
+body .sketch-canvas-host .excalidraw .App-bottom-bar,
+body .sketch-canvas-host .excalidraw .mobile-misc-tools-container,
+body .sketch-canvas-host .excalidraw .sidebar-trigger,
+body .sketch-canvas-host .excalidraw .Island,
+body .sketch-canvas-host .excalidraw .ToolIcon,
+body .sketch-canvas-host .excalidraw .HintViewer,
+body .sketch-canvas-host .excalidraw .Toast,
+body .sketch-canvas-host .excalidraw footer,
+body .sketch-canvas-host .excalidraw header {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.sketch-canvas-host .excalidraw .excalidraw-textEditorContainer textarea {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+
 .size-badge {
   position: absolute;
   top: -30px;
@@ -103,6 +164,7 @@ body,
   border: 2px solid #2563eb;
   border-radius: 2px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  z-index: 5;
 }
 
 .resize-handle--nw {
@@ -208,21 +270,114 @@ body,
   transform: scale(0.95);
 }
 
+.toolbar-btn--active {
+  background: rgba(59, 130, 246, 0.16);
+  color: #1d4ed8;
+}
+
+.toolbar-btn--active:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.24);
+}
+
 .toolbar-btn--disabled {
   color: #94a3b8;
   cursor: not-allowed;
   opacity: 0.65;
 }
 
-.toolbar-btn--primary {
-  width: 38px;
-  background: #22c55e;
-  color: #ffffff;
-  margin-left: 2px;
+/* Secondary hand-drawn style popover */
+.style-popover {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: rgba(252, 252, 253, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  z-index: 31;
 }
 
-.toolbar-btn--primary:hover:not(:disabled) {
-  background: #16a34a;
+.style-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.color-swatch {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid rgba(15, 23, 42, 0.2);
+  cursor: pointer;
+  transition: transform 100ms ease, box-shadow 100ms ease;
+}
+
+.color-swatch:hover {
+  transform: scale(1.14);
+}
+
+.color-swatch--active {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #2563eb;
+  transform: scale(1.08);
+}
+
+.stroke-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.stroke-btn:hover {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.stroke-btn--active {
+  background: rgba(59, 130, 246, 0.16);
+}
+
+.stroke-dot {
+  border-radius: 999px;
+  background: #1e293b;
+}
+
+.stroke-btn--active .stroke-dot {
+  background: #1d4ed8;
+}
+
+.roughness-btn {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  border-radius: 6px;
+  background: transparent;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.roughness-btn:hover {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.roughness-btn--active {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(37, 99, 235, 0.45);
+  color: #1d4ed8;
 }
 
 .capture-error {

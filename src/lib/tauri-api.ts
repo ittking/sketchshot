@@ -50,6 +50,18 @@ export async function saveRegion(
   });
 }
 
+export async function copyAnnotatedPng(pngBytes: Uint8Array): Promise<void> {
+  return invoke("copy_annotated_png", {
+    pngBytes: Array.from(pngBytes),
+  });
+}
+
+export async function saveAnnotatedPng(pngBytes: Uint8Array): Promise<string> {
+  return invoke<string>("save_annotated_png", {
+    pngBytes: Array.from(pngBytes),
+  });
+}
+
 export function onCaptureReady(
   handler: (meta: CaptureMeta) => void
 ): Promise<UnlistenFn> {

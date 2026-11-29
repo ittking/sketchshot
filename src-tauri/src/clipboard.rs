@@ -35,3 +35,27 @@ pub fn save_rgba_to_desktop(img: &RgbaImage) -> Result<String, String> {
 
     Ok(path.to_string_lossy().to_string())
 }
+
+pub fn write_png_bytes_to_clipboard(png_bytes: &[u8]) -> Result<(), String> {
+    let decoded = image::load_from_memory(png_bytes)
+        .map_err(|e| format!("Failed to decode annotated PNG bytes: {e}"))?;
+    let rgba = decoded.to_rgba8();
+    write_rgba_to_clipboard(&rgba)
+}
+
+pub fn save_png_bytes_to_desktop(png_bytes: &[u8]) -> Result<String, String> {
+    let home = std::env::var("HOME").map_err(|_| "Cannot resolve HOME directory".to_string())?;
+    let mut path = PathBuf::from(home);
+    path.push("Desktop");
+
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    path.push(format!("SketchShot_{ts}.png"));
+
+    std::fs::write(&path, png_bytes)
+        .map_err(|e| format!("Failed to save annotated PNG to {}: {e}", path.display()))?;
+
+    Ok(path.to_string_lossy().to_string())
+}

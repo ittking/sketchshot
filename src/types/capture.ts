@@ -19,3 +19,23 @@ export interface Rect {
 }
 
 export type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
+
+export type AnnotationTool =
+  | "selection"
+  | "rectangle"
+  | "diamond"
+  | "ellipse"
+  | "arrow"
+  | "line"
+  | "freedraw"
+  | "highlighter"
+  | "sticky"
+  | "text"
+  | "eraser";
+
+export interface AnnotationStyle {
+  strokeColor: string;
+  backgroundColor: string;
+  strokeWidth: 1 | 2 | 4;
+  roughness: 1 | 2;
+}

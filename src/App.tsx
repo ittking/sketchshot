@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { SelectionOverlay } from "./components/SelectionOverlay";
 import {
   cancelCapture,
+  copyAnnotatedPng,
   copyRegion,
   getCaptureMeta,
   notifyOverlayReady,
   onActiveScreenChanged,
   onCaptureReady,
+  saveAnnotatedPng,
   saveRegion,
   setActiveScreen,
   setSelectionLocked,
@@ -102,15 +104,23 @@ function App() {
   }, [screenIndex]);
 
   const handleCopy = useCallback(
-    async (rect: Rect) => {
-      await copyRegion(screenIndex, rect);
+    async (rect: Rect, annotatedPng: Uint8Array | null) => {
+      if (annotatedPng) {
+        await copyAnnotatedPng(annotatedPng);
+      } else {
+        await copyRegion(screenIndex, rect);
+      }
     },
     [screenIndex]
   );
 
   const handleSave = useCallback(
-    async (rect: Rect) => {
-      await saveRegion(screenIndex, rect);
+    async (rect: Rect, annotatedPng: Uint8Array | null) => {
+      if (annotatedPng) {
+        await saveAnnotatedPng(annotatedPng);
+      } else {
+        await saveRegion(screenIndex, rect);
+      }
     },
     [screenIndex]
   );
