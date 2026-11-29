@@ -307,39 +307,53 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     }, []);
 
     // Invert Shift behavior ONLY while actively resizing a sticky note,
-    // and guard against stuck Excalidraw draggingElement when mouse button is not pressed.
+    // and guarantee Excalidraw NEVER drags/resizes when no mouse button is pressed.
     useEffect(() => {
+      let pointerDownActive = false;
+
+      const handlePointerDownCapture = (e: PointerEvent) => {
+        if (e.buttons > 0) {
+          pointerDownActive = true;
+        }
+      };
+
+      const handlePointerUpCapture = () => {
+        pointerDownActive = false;
+      };
+
       const handlePointerMoveCapture = (e: PointerEvent) => {
         if (!api) return;
         const appState = api.getAppState() as any;
 
-        // Safety guard: if no mouse button is pressed yet Excalidraw still thinks an element is being dragged,
-        // synthesize a pointerup on the canvas so elements NEVER follow the cursor without mouse pressed.
+        // Safety guard: if no mouse button is pressed (`e.buttons === 0`) yet a pointerdown
+        // never received its matching pointerup (e.g. clicking outside a sticky note's textarea
+        // while it unmounts on blur), dispatch `pointerup` on `window` in capture phase BEFORE
+        // Excalidraw's bubble-phase `window` pointermove listener can drag the element by even 1px.
         if (e.buttons === 0) {
-          if (appState?.draggingElement) {
-            const canvas = containerRef.current?.querySelector<HTMLCanvasElement>(
-              "canvas.interactive"
+          if (
+            pointerDownActive ||
+            appState?.selectedElementsAreBeingDragged ||
+            appState?.resizingElement
+          ) {
+            pointerDownActive = false;
+            window.dispatchEvent(
+              new PointerEvent("pointerup", {
+                bubbles: true,
+                cancelable: true,
+                clientX: e.clientX,
+                clientY: e.clientY,
+                pointerId: e.pointerId,
+                pointerType: e.pointerType,
+                button: 0,
+                buttons: 0,
+              })
             );
-            if (canvas) {
-              canvas.dispatchEvent(
-                new PointerEvent("pointerup", {
-                  bubbles: true,
-                  cancelable: true,
-                  clientX: e.clientX,
-                  clientY: e.clientY,
-                  pointerId: e.pointerId,
-                  pointerType: e.pointerType,
-                  button: 0,
-                  buttons: 0,
-                })
-              );
-            }
           }
           return;
         }
 
         // Never interfere while editing text or dragging/moving elements
-        if (appState?.editingTextElement || appState?.draggingElement) return;
+        if (appState?.editingTextElement || appState?.selectedElementsAreBeingDragged) return;
         const resizing = appState?.resizingElement;
         if (!resizing || !stickyMetaRef.current.has(resizing.id)) return;
 
@@ -355,15 +369,22 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       };
 
       const handleWindowBlur = () => {
+        pointerDownActive = false;
         stickyStartRef.current = null;
         mosaicStartRef.current = null;
         setStickyDrag(null);
         setMosaicDrag(null);
       };
 
+      window.addEventListener("pointerdown", handlePointerDownCapture, true);
+      window.addEventListener("pointerup", handlePointerUpCapture, true);
+      window.addEventListener("pointercancel", handlePointerUpCapture, true);
       window.addEventListener("pointermove", handlePointerMoveCapture, true);
       window.addEventListener("blur", handleWindowBlur);
       return () => {
+        window.removeEventListener("pointerdown", handlePointerDownCapture, true);
+        window.removeEventListener("pointerup", handlePointerUpCapture, true);
+        window.removeEventListener("pointercancel", handlePointerUpCapture, true);
         window.removeEventListener("pointermove", handlePointerMoveCapture, true);
         window.removeEventListener("blur", handleWindowBlur);
       };
@@ -898,7 +919,10 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
               }
             }
 
-            if ((appState as any).editingTextElement || (appState as any).draggingElement) {
+            if (
+              (appState as any).editingTextElement ||
+              (appState as any).selectedElementsAreBeingDragged
+            ) {
               return;
             }
 
