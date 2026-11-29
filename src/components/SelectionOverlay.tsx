@@ -53,6 +53,68 @@ const DEFAULT_STYLE: AnnotationStyle = {
   mosaicPattern: "pixel",
 };
 
+const TOOL_STYLES_STORAGE_KEY = "sketchshot.toolStyles.v1";
+
+const ALL_TOOLS: AnnotationTool[] = [
+  "selection",
+  "rectangle",
+  "ellipse",
+  "arrow",
+  "line",
+  "freedraw",
+  "highlighter",
+  "sticky",
+  "text",
+  "step",
+  "mosaic",
+  "eraser",
+];
+
+function createDefaultToolStyles(): Record<AnnotationTool, AnnotationStyle> {
+  const map = {} as Record<AnnotationTool, AnnotationStyle>;
+  for (const tool of ALL_TOOLS) {
+    if (tool === "sticky") {
+      map[tool] = {
+        ...DEFAULT_STYLE,
+        strokeColor: "#1e1e1e",
+        backgroundColor: "#e5dbff",
+      };
+    } else {
+      map[tool] = { ...DEFAULT_STYLE };
+    }
+  }
+  return map;
+}
+
+function loadToolStyles(): Record<AnnotationTool, AnnotationStyle> {
+  const defaults = createDefaultToolStyles();
+  try {
+    const raw = window.localStorage.getItem(TOOL_STYLES_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<Record<AnnotationTool, Partial<AnnotationStyle>>>;
+    for (const tool of ALL_TOOLS) {
+      const saved = parsed?.[tool];
+      if (saved && typeof saved === "object") {
+        defaults[tool] = {
+          ...defaults[tool],
+          ...saved,
+        };
+      }
+    }
+  } catch {
+    // Ignore storage read errors and fall back to defaults
+  }
+  return defaults;
+}
+
+function saveToolStyles(styles: Record<AnnotationTool, AnnotationStyle>): void {
+  try {
+    window.localStorage.setItem(TOOL_STYLES_STORAGE_KEY, JSON.stringify(styles));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
@@ -94,19 +156,18 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<AnnotationTool | null>(null);
-  const [style, setStyle] = useState<AnnotationStyle>(DEFAULT_STYLE);
+  const [toolStyles, setToolStyles] = useState<Record<AnnotationTool, AnnotationStyle>>(
+    () => loadToolStyles()
+  );
   const [nextStepNumber, setNextStepNumber] = useState<number>(1);
   const [translating, setTranslating] = useState(false);
   const [translatedBlocks, setTranslatedBlocks] = useState<TranslatedBlock[]>([]);
   const [showTranslation, setShowTranslation] = useState(false);
   const [translationDataUrl, setTranslationDataUrl] = useState<string | null>(null);
-  const [lastStandardColor, setLastStandardColor] = useState<string>("#d0bfff");
-  const [lastHighlighterColor, setLastHighlighterColor] = useState<string>("#d0bfff");
-  const [lastStickyTheme, setLastStickyTheme] = useState<{ bg: string; stroke: string }>({
-    bg: "#e5dbff",
-    stroke: "#1e1e1e",
-  });
   const [selectedElementKind, setSelectedElementKind] = useState<AnnotationTool | null>(
+    null
+  );
+  const [selectedElementStyle, setSelectedElementStyle] = useState<AnnotationStyle | null>(
     null
   );
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
@@ -134,6 +195,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     setErrorMsg(null);
     setActiveTool(null);
     setSelectedElementKind(null);
+    setSelectedElementStyle(null);
     setNextStepNumber(1);
     setTranslating(false);
     setTranslatedBlocks([]);
@@ -163,89 +225,76 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     }
   }, [isActive]);
 
-  const handleSelectTool = useCallback(
-    (tool: AnnotationTool) => {
-      setActiveTool((prev) => {
-        if (prev === tool) {
-          return null;
-        }
-        if (tool === "highlighter") {
-          setStyle((s) => ({
-            ...s,
-            strokeColor: lastHighlighterColor,
-            backgroundColor: "transparent",
-          }));
-        } else if (tool === "sticky") {
-          setStyle((s) => ({
-            ...s,
-            strokeColor: lastStickyTheme.stroke,
-            backgroundColor: lastStickyTheme.bg,
-          }));
-        } else if (prev === "highlighter" || prev === "sticky") {
-          setStyle((s) => ({
-            ...s,
-            strokeColor: lastStandardColor,
-            backgroundColor: "transparent",
-          }));
-        }
-        return tool;
-      });
-    },
-    [lastHighlighterColor, lastStandardColor, lastStickyTheme]
-  );
+  const effectiveStyle: AnnotationStyle =
+    activeTool === "selection" && selectedElementKind && selectedElementStyle
+      ? selectedElementStyle
+      : activeTool
+        ? toolStyles[activeTool]
+        : DEFAULT_STYLE;
+
+  const handleSelectTool = useCallback((tool: AnnotationTool) => {
+    setActiveTool((prev) => (prev === tool ? null : tool));
+  }, []);
 
   const handleChangeStyle = useCallback(
     (patch: Partial<AnnotationStyle>) => {
-      const targetKind =
-        activeTool === "selection" ? selectedElementKind : activeTool;
-      setStyle((prev) => {
-        const next = { ...prev, ...patch };
-        if (targetKind === "sticky") {
-          setLastStickyTheme((prevTheme) => ({
-            bg: patch.backgroundColor ?? prevTheme.bg,
-            stroke: patch.strokeColor ?? prevTheme.stroke,
-          }));
-        } else if (patch.strokeColor) {
-          if (targetKind === "highlighter") {
-            setLastHighlighterColor(patch.strokeColor);
-          } else {
-            setLastStandardColor(patch.strokeColor);
-          }
-        }
-        return next;
-      });
       if (activeTool === "selection" && selectedElementKind !== null) {
+        setSelectedElementStyle((prev) => ({
+          ...(prev ?? toolStyles[selectedElementKind]),
+          ...patch,
+        }));
         sketchRef.current?.applySelectedElementStyle(patch);
-      } else if (activeTool === "sticky" && (patch.strokeColor || patch.backgroundColor)) {
-        sketchRef.current?.applySelectedElementStyle({
-          strokeColor: patch.strokeColor,
-          backgroundColor: patch.backgroundColor,
+        return;
+      }
+
+      if (activeTool !== null) {
+        setToolStyles((prev) => {
+          const next = {
+            ...prev,
+            [activeTool]: {
+              ...prev[activeTool],
+              ...patch,
+            },
+          };
+          saveToolStyles(next);
+          return next;
         });
+
+        if (activeTool === "sticky" && (patch.strokeColor || patch.backgroundColor)) {
+          sketchRef.current?.applySelectedElementStyle({
+            strokeColor: patch.strokeColor,
+            backgroundColor: patch.backgroundColor,
+          });
+        }
       }
     },
-    [activeTool, selectedElementKind]
+    [activeTool, selectedElementKind, toolStyles]
   );
 
   const handleStickyCreated = useCallback(() => {
     setActiveTool("selection");
     setSelectedElementKind("sticky");
-  }, []);
+    setSelectedElementStyle(toolStyles.sticky);
+  }, [toolStyles.sticky]);
 
   const handleElementSelectionChange = useCallback(
     (kind: AnnotationTool | null, stylePatch?: Partial<AnnotationStyle>) => {
       setSelectedElementKind(kind);
-      if (kind && stylePatch) {
-        setStyle((prev) => ({
-          ...prev,
-          strokeColor: stylePatch.strokeColor ?? (kind === "sticky" ? lastStickyTheme.stroke : prev.strokeColor),
-          backgroundColor: stylePatch.backgroundColor ?? prev.backgroundColor,
-          strokeWidth: stylePatch.strokeWidth ?? prev.strokeWidth,
-          mosaicPattern: stylePatch.mosaicPattern ?? prev.mosaicPattern,
-          mosaicBlockSize: stylePatch.mosaicBlockSize ?? prev.mosaicBlockSize,
-        }));
+      if (!kind) {
+        setSelectedElementStyle(null);
+        return;
       }
+      const base = toolStyles[kind];
+      setSelectedElementStyle({
+        ...base,
+        strokeColor: stylePatch?.strokeColor ?? base.strokeColor,
+        backgroundColor: stylePatch?.backgroundColor ?? base.backgroundColor,
+        strokeWidth: stylePatch?.strokeWidth ?? base.strokeWidth,
+        mosaicPattern: stylePatch?.mosaicPattern ?? base.mosaicPattern,
+        mosaicBlockSize: stylePatch?.mosaicBlockSize ?? base.mosaicBlockSize,
+      });
     },
-    [lastStickyTheme.stroke]
+    [toolStyles]
   );
 
   const exportWithAnnotations = useCallback(
@@ -663,7 +712,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
             <SketchCanvas
               ref={sketchRef}
               activeTool={activeTool}
-              style={style}
+              style={effectiveStyle}
               bgImage={bgImageRef.current}
               meta={meta}
               selectionRect={rect}
@@ -702,7 +751,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
               hasTranslation={translatedBlocks.length > 0}
               activeTool={activeTool}
               selectedElementKind={selectedElementKind}
-              style={style}
+              style={effectiveStyle}
               nextStepNumber={nextStepNumber}
               onSelectTool={handleSelectTool}
               onChangeStyle={handleChangeStyle}
