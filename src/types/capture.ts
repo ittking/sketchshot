@@ -50,6 +50,21 @@ export interface AppSettings {
   aiBaseUrl: string;
   aiApiKey: string;
   aiModel: string;
+  launchAtLogin: boolean;
+  autoCheckUpdates: boolean;
+}
+
+export interface UpdateInfo {
+  available: boolean;
+  currentVersion: string;
+  version?: string | null;
+  notes?: string | null;
+  pubDate?: string | null;
+}
+
+export interface UpdateProgress {
+  downloaded: number;
+  total?: number | null;
 }
 
 export interface TranslatedBlock {

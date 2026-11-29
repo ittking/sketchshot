@@ -23,6 +23,14 @@ pub struct AppSettings {
     pub ai_api_key: String,
     #[serde(default = "default_ai_model")]
     pub ai_model: String,
+    #[serde(default)]
+    pub launch_at_login: bool,
+    #[serde(default = "default_auto_check_updates")]
+    pub auto_check_updates: bool,
+}
+
+fn default_auto_check_updates() -> bool {
+    true
 }
 
 fn default_language() -> String {
@@ -59,6 +67,8 @@ impl Default for AppSettings {
             ai_base_url: default_ai_base_url(),
             ai_api_key: String::new(),
             ai_model: default_ai_model(),
+            launch_at_login: false,
+            auto_check_updates: default_auto_check_updates(),
         }
     }
 }

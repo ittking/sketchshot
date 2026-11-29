@@ -1,16 +1,30 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  ArrowDownToLine,
   Check,
   Eye,
   EyeOff,
   Globe,
   Keyboard,
   Languages,
+  RefreshCw,
   RotateCcw,
 } from "lucide-react";
 import { getMessages } from "../i18n";
-import { getSettings, testTranslation, updateSettings } from "../lib/tauri-api";
-import type { AppSettings } from "../types/capture";
+import {
+  checkForUpdate,
+  getAppVersion,
+  getPendingUpdate,
+  getSettings,
+  installUpdate,
+  onTriggerUpdateCheck,
+  onUpdateAvailable,
+  onUpdateDownloadFinished,
+  onUpdateDownloadProgress,
+  testTranslation,
+  updateSettings,
+} from "../lib/tauri-api";
+import type { AppSettings, UpdateInfo, UpdateProgress } from "../types/capture";
 
 type PrefsTab = "general" | "shortcuts" | "translation";
 
@@ -76,6 +90,7 @@ function keyEventToTauriShortcut(e: KeyboardEvent): string | null {
 
 export const SettingsWindow: React.FC = () => {
   const [tab, setTab] = useState<PrefsTab>("general");
+  const [appVersion, setAppVersion] = useState("0.1.0");
   const [settings, setSettings] = useState<AppSettings>({
     language: "en",
     captureShortcut: DEFAULT_SHORTCUT,
@@ -84,20 +99,94 @@ export const SettingsWindow: React.FC = () => {
     aiBaseUrl: "https://api.openai.com/v1",
     aiApiKey: "",
     aiModel: "gpt-4o-mini",
+    launchAtLogin: false,
+    autoCheckUpdates: true,
   });
   const [recording, setRecording] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<UpdateProgress | null>(null);
+  const [downloadFinished, setDownloadFinished] = useState(false);
 
   const t = getMessages(settings.language);
   const isMac = navigator.platform.toUpperCase().includes("MAC");
+
+  const handleCheckUpdate = useCallback(async () => {
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const info = await checkForUpdate();
+      setUpdateInfo(info);
+    } catch (err) {
+      setUpdateError(String(err));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    setInstallingUpdate(true);
+    setUpdateError(null);
+    setDownloadFinished(false);
+    setDownloadProgress({ downloaded: 0, total: null });
+    try {
+      await installUpdate();
+    } catch (err) {
+      setUpdateError(String(err));
+      setInstallingUpdate(false);
+    }
+  }, []);
 
   useEffect(() => {
     getSettings()
       .then((loaded) => setSettings(loaded))
       .catch((err) => setStatus({ kind: "err", text: String(err) }));
-  }, []);
+    getAppVersion()
+      .then((ver) => setAppVersion(ver))
+      .catch(() => {});
+    getPendingUpdate()
+      .then((pending) => {
+        if (pending?.available) {
+          setUpdateInfo(pending);
+          setTab("general");
+        }
+      })
+      .catch(() => {});
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkUpdate") === "1") {
+      setTab("general");
+      void handleCheckUpdate();
+    }
+
+    const unlisteners: Array<() => void> = [];
+    void onUpdateAvailable((info) => {
+      setUpdateInfo(info);
+      setTab("general");
+    }).then((fn) => unlisteners.push(fn));
+
+    void onTriggerUpdateCheck(() => {
+      setTab("general");
+      void handleCheckUpdate();
+    }).then((fn) => unlisteners.push(fn));
+
+    void onUpdateDownloadProgress((prog) => {
+      setDownloadProgress(prog);
+    }).then((fn) => unlisteners.push(fn));
+
+    void onUpdateDownloadFinished(() => {
+      setDownloadFinished(true);
+    }).then((fn) => unlisteners.push(fn));
+
+    return () => {
+      for (const fn of unlisteners) fn();
+    };
+  }, [handleCheckUpdate]);
 
   const persistSettings = useCallback(
     async (next: AppSettings, showSavedBanner = false) => {
@@ -167,7 +256,7 @@ export const SettingsWindow: React.FC = () => {
           <img className="mac-brand-img" src="/app-icon.svg" alt="SketchShot" />
           <div className="mac-brand-meta">
             <div className="mac-brand-name">SketchShot</div>
-            <div className="mac-brand-ver">v0.1.0</div>
+            <div className="mac-brand-ver">v{appVersion}</div>
           </div>
         </div>
 
@@ -231,6 +320,53 @@ export const SettingsWindow: React.FC = () => {
             </div>
 
             <div className="mac-section">
+              <div className="mac-section-header">{t.groupStartupAndUpdates}</div>
+              <div className="mac-group">
+                <div className="mac-row">
+                  <div>
+                    <div className="mac-row-label">{t.labelLaunchAtLogin}</div>
+                    <div className="mac-row-sub">{t.launchAtLoginDesc}</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.launchAtLogin}
+                    className={`mac-switch ${settings.launchAtLogin ? "mac-switch--on" : ""}`}
+                    onClick={() =>
+                      void persistSettings(
+                        { ...settings, launchAtLogin: !settings.launchAtLogin },
+                        false
+                      )
+                    }
+                  >
+                    <span className="mac-switch-thumb" />
+                  </button>
+                </div>
+
+                <div className="mac-row">
+                  <div>
+                    <div className="mac-row-label">{t.labelAutoCheckUpdates}</div>
+                    <div className="mac-row-sub">{t.autoCheckUpdatesDesc}</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.autoCheckUpdates}
+                    className={`mac-switch ${settings.autoCheckUpdates ? "mac-switch--on" : ""}`}
+                    onClick={() =>
+                      void persistSettings(
+                        { ...settings, autoCheckUpdates: !settings.autoCheckUpdates },
+                        false
+                      )
+                    }
+                  >
+                    <span className="mac-switch-thumb" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="mac-section">
               <div className="mac-section-header">{t.groupAbout}</div>
               <div className="mac-group">
                 <div className="mac-row">
@@ -239,8 +375,105 @@ export const SettingsWindow: React.FC = () => {
                 </div>
                 <div className="mac-row">
                   <span className="mac-row-label">{t.labelVersion}</span>
-                  <span className="mac-row-value">v0.1.0</span>
+                  <div className="mac-update-row-right">
+                    <span className="mac-row-value">v{appVersion}</span>
+                    <button
+                      type="button"
+                      className="mac-update-check-btn"
+                      disabled={checkingUpdate || installingUpdate}
+                      onClick={() => void handleCheckUpdate()}
+                    >
+                      <RefreshCw
+                        size={12}
+                        className={checkingUpdate ? "mac-spin" : undefined}
+                      />
+                      <span>
+                        {checkingUpdate ? t.btnCheckingUpdates : t.btnCheckUpdates}
+                      </span>
+                    </button>
+                  </div>
                 </div>
+
+                {updateInfo?.available && updateInfo.version && (
+                  <div className="mac-update-card">
+                    <div className="mac-update-card-top">
+                      <div>
+                        <div className="mac-update-title">
+                          {t.updateAvailableTitle(updateInfo.version)}
+                        </div>
+                        {updateInfo.notes && (
+                          <div className="mac-update-notes">{updateInfo.notes}</div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="mac-action-btn mac-update-install-btn"
+                        disabled={installingUpdate}
+                        onClick={() => void handleInstallUpdate()}
+                      >
+                        <ArrowDownToLine size={13} />
+                        <span>
+                          {installingUpdate
+                            ? t.btnDownloadingUpdate
+                            : t.btnInstallUpdate}
+                        </span>
+                      </button>
+                    </div>
+
+                    {installingUpdate && (
+                      <div className="mac-update-progress-wrap">
+                        <div className="mac-progress-track">
+                          <div
+                            className="mac-progress-bar"
+                            style={{
+                              width:
+                                downloadFinished
+                                  ? "100%"
+                                  : downloadProgress?.total && downloadProgress.total > 0
+                                    ? `${Math.min(
+                                        100,
+                                        Math.round(
+                                          (downloadProgress.downloaded /
+                                            downloadProgress.total) *
+                                            100
+                                        )
+                                      )}%`
+                                    : "35%",
+                            }}
+                          />
+                        </div>
+                        <div className="mac-update-progress-text">
+                          {downloadFinished
+                            ? t.updateInstalling
+                            : downloadProgress?.total && downloadProgress.total > 0
+                              ? `${Math.round(
+                                  (downloadProgress.downloaded /
+                                    downloadProgress.total) *
+                                    100
+                                )}% (${(downloadProgress.downloaded / 1048576).toFixed(1)} / ${(
+                                  downloadProgress.total / 1048576
+                                ).toFixed(1)} MB)`
+                              : `${(
+                                  (downloadProgress?.downloaded ?? 0) / 1048576
+                                ).toFixed(1)} MB`}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {updateInfo && !updateInfo.available && !updateError && (
+                  <div className="mac-update-status-row mac-update-status-row--ok">
+                    <Check size={13} />
+                    <span>{t.updateUpToDate(updateInfo.currentVersion)}</span>
+                  </div>
+                )}
+
+                {updateError && (
+                  <div className="mac-update-status-row mac-update-status-row--err">
+                    <span>{t.updateCheckFailed}</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>

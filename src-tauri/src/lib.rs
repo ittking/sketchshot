@@ -12,6 +12,7 @@ use clipboard::{
     write_rgba_to_clipboard, write_text_to_clipboard,
 };
 use ocr::recognize_text_blocks;
+use serde::Serialize;
 use settings::{
     format_shortcut_badge, load_settings_from_disk, save_settings_to_disk, AppSettings,
     SettingsState, DEFAULT_SHORTCUT,
@@ -27,10 +28,32 @@ use tauri::{
 };
 #[cfg(not(target_os = "macos"))]
 use tauri::{LogicalPosition, LogicalSize};
+use tauri_plugin_autostart::ManagerExt as AutostartExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_updater::UpdaterExt;
 use translate::{test_translation_settings, translate_ocr_blocks, TranslatedBlock};
 
 const TRAY_ID: &str = "sketchshot-tray";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub available: bool,
+    pub current_version: String,
+    pub version: Option<String>,
+    pub notes: Option<String>,
+    pub pub_date: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgress {
+    pub downloaded: u64,
+    pub total: Option<u64>,
+}
+
+#[derive(Default)]
+struct UpdateState(Mutex<Option<UpdateInfo>>);
 
 struct PinStore {
     next_id: u64,
@@ -740,6 +763,11 @@ fn build_tray_menu(app: &AppHandle, settings: &AppSettings) -> Result<Menu<tauri
     } else {
         "Preferences..."
     };
+    let check_updates_label = if is_zh {
+        "检查更新..."
+    } else {
+        "Check for Updates..."
+    };
     let quit_label = if is_zh {
         "退出 SketchShot"
     } else {
@@ -750,10 +778,17 @@ fn build_tray_menu(app: &AppHandle, settings: &AppSettings) -> Result<Menu<tauri
         .map_err(|e| e.to_string())?;
     let settings_item = MenuItem::with_id(app, "settings", settings_label, true, None::<&str>)
         .map_err(|e| e.to_string())?;
+    let check_updates_item =
+        MenuItem::with_id(app, "check_updates", check_updates_label, true, None::<&str>)
+            .map_err(|e| e.to_string())?;
     let quit_item =
         MenuItem::with_id(app, "quit", quit_label, true, None::<&str>).map_err(|e| e.to_string())?;
 
-    Menu::with_items(app, &[&capture_item, &settings_item, &quit_item]).map_err(|e| e.to_string())
+    Menu::with_items(
+        app,
+        &[&capture_item, &settings_item, &check_updates_item, &quit_item],
+    )
+    .map_err(|e| e.to_string())
 }
 
 fn refresh_tray_menu(app: &AppHandle, settings: &AppSettings) {
@@ -764,7 +799,7 @@ fn refresh_tray_menu(app: &AppHandle, settings: &AppSettings) {
     }
 }
 
-fn open_settings_window_internal(app: &AppHandle) -> Result<(), String> {
+fn open_settings_window_internal(app: &AppHandle, check_update: bool) -> Result<(), String> {
     if let Some(existing) = app.get_webview_window("settings") {
         let _ = existing.show();
         let _ = existing.unminimize();
@@ -790,13 +825,21 @@ fn open_settings_window_internal(app: &AppHandle) -> Result<(), String> {
         {
             let _ = existing.set_focus();
         }
+        if check_update {
+            let _ = app.emit_to("settings", "trigger-update-check", ());
+        }
         return Ok(());
     }
 
-    let window = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html?settings=1".into()))
+    let url = if check_update {
+        "index.html?settings=1&checkUpdate=1"
+    } else {
+        "index.html?settings=1"
+    };
+    let window = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(url.into()))
         .title("SketchShot")
-        .inner_size(720.0, 480.0)
-        .min_inner_size(660.0, 440.0)
+        .inner_size(720.0, 520.0)
+        .min_inner_size(660.0, 460.0)
         .resizable(true)
         .center()
         .build()
@@ -836,18 +879,125 @@ fn apply_capture_shortcut(app: &AppHandle, prev: &str, next: &str) -> Result<(),
     Ok(())
 }
 
-#[tauri::command]
-fn open_settings(app: AppHandle) -> Result<(), String> {
-    open_settings_window_internal(&app)
+fn sync_autostart(app: &AppHandle, enabled: bool) -> Result<(), String> {
+    let manager = app.autolaunch();
+    if enabled {
+        manager
+            .enable()
+            .map_err(|e| format!("Failed to enable launch at login: {e}"))?;
+    } else if manager.is_enabled().unwrap_or(false) {
+        manager
+            .disable()
+            .map_err(|e| format!("Failed to disable launch at login: {e}"))?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
-fn get_settings(state: tauri::State<SettingsState>) -> Result<AppSettings, String> {
-    let settings = state
+fn open_settings(app: AppHandle) -> Result<(), String> {
+    open_settings_window_internal(&app, false)
+}
+
+#[tauri::command]
+fn get_app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[tauri::command]
+fn get_pending_update(state: tauri::State<UpdateState>) -> Option<UpdateInfo> {
+    state.0.lock().ok().and_then(|g| g.clone())
+}
+
+#[tauri::command]
+async fn check_for_update(
+    app: AppHandle,
+    state: tauri::State<'_, UpdateState>,
+) -> Result<UpdateInfo, String> {
+    let current_version = app.package_info().version.to_string();
+    let updater = app
+        .updater()
+        .map_err(|e| format!("Failed to initialize updater: {e}"))?;
+    let maybe_update = updater
+        .check()
+        .await
+        .map_err(|e| format!("Failed to check for updates: {e}"))?;
+
+    let info = match maybe_update {
+        Some(update) => UpdateInfo {
+            available: true,
+            current_version,
+            version: Some(update.version),
+            notes: update.body,
+            pub_date: update.date.map(|d| d.to_string()),
+        },
+        None => UpdateInfo {
+            available: false,
+            current_version,
+            version: None,
+            notes: None,
+            pub_date: None,
+        },
+    };
+
+    if let Ok(mut guard) = state.0.lock() {
+        *guard = if info.available {
+            Some(info.clone())
+        } else {
+            None
+        };
+    }
+
+    Ok(info)
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    let updater = app
+        .updater()
+        .map_err(|e| format!("Failed to initialize updater: {e}"))?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| format!("Failed to fetch update metadata: {e}"))?
+        .ok_or_else(|| "Already on the latest version".to_string())?;
+
+    let app_for_progress = app.clone();
+    let app_for_finish = app.clone();
+    let mut downloaded: u64 = 0;
+
+    update
+        .download_and_install(
+            move |chunk_length, content_length| {
+                downloaded = downloaded.saturating_add(chunk_length as u64);
+                let _ = app_for_progress.emit(
+                    "update-download-progress",
+                    UpdateProgress {
+                        downloaded,
+                        total: content_length,
+                    },
+                );
+            },
+            move || {
+                let _ = app_for_finish.emit("update-download-finished", ());
+            },
+        )
+        .await
+        .map_err(|e| format!("Failed to download & install update: {e}"))?;
+
+    app.restart();
+}
+
+#[tauri::command]
+fn get_settings(app: AppHandle, state: tauri::State<SettingsState>) -> Result<AppSettings, String> {
+    let mut settings = state
         .0
         .lock()
-        .map_err(|_| "Failed to lock settings state".to_string())?;
-    Ok(settings.clone())
+        .map_err(|_| "Failed to lock settings state".to_string())?
+        .clone();
+    if let Ok(actual) = app.autolaunch().is_enabled() {
+        settings.launch_at_login = actual;
+    }
+    Ok(settings)
 }
 
 #[tauri::command]
@@ -856,16 +1006,20 @@ fn update_settings(
     state: tauri::State<SettingsState>,
     next_settings: AppSettings,
 ) -> Result<AppSettings, String> {
-    let prev_shortcut = {
+    let (prev_shortcut, prev_autostart) = {
         let current = state
             .0
             .lock()
             .map_err(|_| "Failed to lock settings state".to_string())?;
-        current.capture_shortcut.clone()
+        (current.capture_shortcut.clone(), current.launch_at_login)
     };
 
     if prev_shortcut != next_settings.capture_shortcut {
         apply_capture_shortcut(&app, &prev_shortcut, &next_settings.capture_shortcut)?;
+    }
+
+    if prev_autostart != next_settings.launch_at_login {
+        sync_autostart(&app, next_settings.launch_at_login)?;
     }
 
     save_settings_to_disk(&app, &next_settings)?;
@@ -924,7 +1078,13 @@ pub fn run() {
         .manage(CaptureState::default())
         .manage(PinState::default())
         .manage(SettingsState::default())
+        .manage(UpdateState::default())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![]),
+        ))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -1049,8 +1209,13 @@ pub fn run() {
                         });
                     }
                     "settings" => {
-                        if let Err(err) = open_settings_window_internal(app) {
+                        if let Err(err) = open_settings_window_internal(app, false) {
                             eprintln!("[SketchShot] failed to open preferences: {err}");
+                        }
+                    }
+                    "check_updates" => {
+                        if let Err(err) = open_settings_window_internal(app, true) {
+                            eprintln!("[SketchShot] failed to open update check: {err}");
                         }
                     }
                     "quit" => {
@@ -1077,6 +1242,33 @@ pub fn run() {
             }
             tray_builder.build(app)?;
 
+            // Background silent update check on startup (if enabled)
+            if loaded_settings.auto_check_updates {
+                let app_handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(5));
+                    tauri::async_runtime::spawn(async move {
+                        let Ok(updater) = app_handle.updater() else {
+                            return;
+                        };
+                        if let Ok(Some(update)) = updater.check().await {
+                            let info = UpdateInfo {
+                                available: true,
+                                current_version: app_handle.package_info().version.to_string(),
+                                version: Some(update.version),
+                                notes: update.body,
+                                pub_date: update.date.map(|d| d.to_string()),
+                            };
+                            if let Ok(mut guard) = app_handle.state::<UpdateState>().0.lock() {
+                                *guard = Some(info.clone());
+                            }
+                            let _ = open_settings_window_internal(&app_handle, false);
+                            let _ = app_handle.emit_to("settings", "update-available", &info);
+                        }
+                    });
+                });
+            }
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1096,6 +1288,10 @@ pub fn run() {
             copy_pin_image,
             close_pin_window,
             open_settings,
+            get_app_version,
+            get_pending_update,
+            check_for_update,
+            install_update,
             get_settings,
             update_settings,
             test_translation,

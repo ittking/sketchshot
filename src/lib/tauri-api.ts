@@ -5,6 +5,8 @@ import type {
   CaptureMeta,
   Rect,
   TranslatedBlock,
+  UpdateInfo,
+  UpdateProgress,
 } from "../types/capture";
 
 export async function getCaptureMeta(
@@ -131,6 +133,52 @@ export async function translateRegion(
     y: rect.y,
     width: rect.width,
     height: rect.height,
+  });
+}
+
+export async function getAppVersion(): Promise<string> {
+  return invoke<string>("get_app_version");
+}
+
+export async function getPendingUpdate(): Promise<UpdateInfo | null> {
+  return invoke<UpdateInfo | null>("get_pending_update");
+}
+
+export async function checkForUpdate(): Promise<UpdateInfo> {
+  return invoke<UpdateInfo>("check_for_update");
+}
+
+export async function installUpdate(): Promise<void> {
+  return invoke("install_update");
+}
+
+export function onUpdateAvailable(
+  handler: (info: UpdateInfo) => void
+): Promise<UnlistenFn> {
+  return listen<UpdateInfo>("update-available", (event) => {
+    handler(event.payload);
+  });
+}
+
+export function onTriggerUpdateCheck(handler: () => void): Promise<UnlistenFn> {
+  return listen("trigger-update-check", () => {
+    handler();
+  });
+}
+
+export function onUpdateDownloadProgress(
+  handler: (progress: UpdateProgress) => void
+): Promise<UnlistenFn> {
+  return listen<UpdateProgress>("update-download-progress", (event) => {
+    handler(event.payload);
+  });
+}
+
+export function onUpdateDownloadFinished(
+  handler: () => void
+): Promise<UnlistenFn> {
+  return listen("update-download-finished", () => {
+    handler();
   });
 }
 

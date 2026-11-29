@@ -95,6 +95,19 @@ export interface Messages {
   groupOutput: string;
   groupEngine: string;
   groupAiConfig: string;
+  groupStartupAndUpdates: string;
+  labelLaunchAtLogin: string;
+  launchAtLoginDesc: string;
+  labelAutoCheckUpdates: string;
+  autoCheckUpdatesDesc: string;
+  btnCheckUpdates: string;
+  btnCheckingUpdates: string;
+  btnInstallUpdate: string;
+  btnDownloadingUpdate: string;
+  updateUpToDate: (version: string) => string;
+  updateAvailableTitle: (version: string) => string;
+  updateInstalling: string;
+  updateCheckFailed: string;
 }
 
 const en: Messages = {
@@ -187,6 +200,19 @@ const en: Messages = {
   groupOutput: "OUTPUT",
   groupEngine: "ENGINE",
   groupAiConfig: "AI ENDPOINT",
+  groupStartupAndUpdates: "STARTUP & UPDATES",
+  labelLaunchAtLogin: "Launch at Login",
+  launchAtLoginDesc: "Automatically start SketchShot in the background when you sign in.",
+  labelAutoCheckUpdates: "Automatically Check for Updates",
+  autoCheckUpdatesDesc: "Check GitHub Releases on startup and notify you when a new version is available.",
+  btnCheckUpdates: "Check for Updates",
+  btnCheckingUpdates: "Checking...",
+  btnInstallUpdate: "Update & Restart",
+  btnDownloadingUpdate: "Downloading...",
+  updateUpToDate: (v) => `You're up to date (v${v})`,
+  updateAvailableTitle: (v) => `New version available: v${v}`,
+  updateInstalling: "Installing update & restarting...",
+  updateCheckFailed: "Unable to check for updates right now.",
 };
 
 const zhCN: Messages = {
@@ -279,6 +305,19 @@ const zhCN: Messages = {
   groupOutput: "输出",
   groupEngine: "翻译引擎",
   groupAiConfig: "AI 接口配置",
+  groupStartupAndUpdates: "启动与更新",
+  labelLaunchAtLogin: "开机自动启动",
+  launchAtLoginDesc: "登录系统时自动在后台静默运行 SketchShot。",
+  labelAutoCheckUpdates: "自动检查更新",
+  autoCheckUpdatesDesc: "启动时自动检查 GitHub 新版本并提醒更新。",
+  btnCheckUpdates: "检查更新",
+  btnCheckingUpdates: "检查中...",
+  btnInstallUpdate: "立即更新并重启",
+  btnDownloadingUpdate: "正在下载...",
+  updateUpToDate: (v) => `当前已是最新版本 (v${v})`,
+  updateAvailableTitle: (v) => `发现新版本：v${v}`,
+  updateInstalling: "正在安装更新并重启...",
+  updateCheckFailed: "暂时无法连接到更新服务器。",
 };
 
 export function getMessages(lang: string): Messages {
