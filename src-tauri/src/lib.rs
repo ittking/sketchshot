@@ -1059,12 +1059,21 @@ pub fn run() {
                     _ => {}
                 });
 
-            if let Ok(tray_img) =
-                tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon.png"))
+            #[cfg(target_os = "macos")]
             {
-                tray_builder = tray_builder.icon_templated(tray_img);
-            } else if let Some(icon) = app.default_window_icon().cloned() {
-                tray_builder = tray_builder.icon(icon);
+                if let Ok(tray_img) =
+                    tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon.png"))
+                {
+                    tray_builder = tray_builder.icon_templated(tray_img);
+                } else if let Some(icon) = app.default_window_icon().cloned() {
+                    tray_builder = tray_builder.icon(icon);
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                if let Some(icon) = app.default_window_icon().cloned() {
+                    tray_builder = tray_builder.icon(icon);
+                }
             }
             tray_builder.build(app)?;
 

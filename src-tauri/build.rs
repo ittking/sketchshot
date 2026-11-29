@@ -11,8 +11,16 @@ fn main() {
         let obj_path = out_dir.join("macos_ocr.o");
         let lib_path = out_dir.join("libmacos_ocr.a");
 
+        let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_else(|_| "aarch64".to_string());
+        let clang_arch = match target_arch.as_str() {
+            "x86_64" => "x86_64",
+            _ => "arm64",
+        };
+
         let status = Command::new("clang")
             .args([
+                "-arch",
+                clang_arch,
                 "-fobjc-arc",
                 "-O2",
                 "-c",

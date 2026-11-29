@@ -27,10 +27,17 @@ pub fn write_rgba_to_clipboard(img: &RgbaImage) -> Result<(), String> {
         .map_err(|e| format!("Failed to write image to clipboard: {e}"))
 }
 
-pub fn save_rgba_to_desktop(img: &RgbaImage) -> Result<String, String> {
-    let home = std::env::var("HOME").map_err(|_| "Cannot resolve HOME directory".to_string())?;
+fn resolve_desktop_dir() -> Result<PathBuf, String> {
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .map_err(|_| "Cannot resolve user home directory".to_string())?;
     let mut path = PathBuf::from(home);
     path.push("Desktop");
+    Ok(path)
+}
+
+pub fn save_rgba_to_desktop(img: &RgbaImage) -> Result<String, String> {
+    let mut path = resolve_desktop_dir()?;
 
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -52,9 +59,7 @@ pub fn write_png_bytes_to_clipboard(png_bytes: &[u8]) -> Result<(), String> {
 }
 
 pub fn save_png_bytes_to_desktop(png_bytes: &[u8]) -> Result<String, String> {
-    let home = std::env::var("HOME").map_err(|_| "Cannot resolve HOME directory".to_string())?;
-    let mut path = PathBuf::from(home);
-    path.push("Desktop");
+    let mut path = resolve_desktop_dir()?;
 
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
