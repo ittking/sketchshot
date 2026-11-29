@@ -1,5 +1,8 @@
 mod capture;
 mod clipboard;
+mod ocr;
+mod settings;
+mod translate;
 
 use capture::{
     capture_all_screens, crop_rgba_region, CaptureMeta, CaptureState, ScreenFrame, ScreenTarget,
@@ -7,6 +10,11 @@ use capture::{
 use clipboard::{
     save_png_bytes_to_desktop, save_rgba_to_desktop, write_png_bytes_to_clipboard,
     write_rgba_to_clipboard, write_text_to_clipboard,
+};
+use ocr::recognize_text_blocks;
+use settings::{
+    format_shortcut_badge, load_settings_from_disk, save_settings_to_disk, AppSettings,
+    SettingsState, DEFAULT_SHORTCUT,
 };
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -19,7 +27,10 @@ use tauri::{
 };
 #[cfg(not(target_os = "macos"))]
 use tauri::{LogicalPosition, LogicalSize};
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use translate::{test_translation_settings, translate_ocr_blocks, TranslatedBlock};
+
+const TRAY_ID: &str = "sketchshot-tray";
 
 struct PinStore {
     next_id: u64,
@@ -715,11 +726,204 @@ fn close_pin_window(
     Ok(())
 }
 
+fn build_tray_menu(app: &AppHandle, settings: &AppSettings) -> Result<Menu<tauri::Wry>, String> {
+    let badge = format_shortcut_badge(&settings.capture_shortcut);
+    let is_zh = settings.language == "zh-CN";
+
+    let capture_label = if is_zh {
+        format!("开始截图 ({badge})")
+    } else {
+        format!("Capture Screenshot ({badge})")
+    };
+    let settings_label = if is_zh {
+        "偏好设置..."
+    } else {
+        "Preferences..."
+    };
+    let quit_label = if is_zh {
+        "退出 SketchShot"
+    } else {
+        "Quit SketchShot"
+    };
+
+    let capture_item = MenuItem::with_id(app, "capture", capture_label, true, None::<&str>)
+        .map_err(|e| e.to_string())?;
+    let settings_item = MenuItem::with_id(app, "settings", settings_label, true, None::<&str>)
+        .map_err(|e| e.to_string())?;
+    let quit_item =
+        MenuItem::with_id(app, "quit", quit_label, true, None::<&str>).map_err(|e| e.to_string())?;
+
+    Menu::with_items(app, &[&capture_item, &settings_item, &quit_item]).map_err(|e| e.to_string())
+}
+
+fn refresh_tray_menu(app: &AppHandle, settings: &AppSettings) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        if let Ok(menu) = build_tray_menu(app, settings) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
+}
+
+fn open_settings_window_internal(app: &AppHandle) -> Result<(), String> {
+    if let Some(existing) = app.get_webview_window("settings") {
+        let _ = existing.show();
+        let _ = existing.unminimize();
+        #[cfg(target_os = "macos")]
+        {
+            let win_clone = existing.clone();
+            let _ = app.run_on_main_thread(move || {
+                use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWindow};
+                let current_app = NSRunningApplication::currentApplication();
+                #[allow(deprecated)]
+                current_app.activateWithOptions(
+                    NSApplicationActivationOptions::ActivateIgnoringOtherApps,
+                );
+                if let Ok(ptr) = win_clone.ns_window() {
+                    unsafe {
+                        let ns_window = &*(ptr as *const NSWindow);
+                        ns_window.makeKeyAndOrderFront(None);
+                    }
+                }
+            });
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = existing.set_focus();
+        }
+        return Ok(());
+    }
+
+    let window = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html?settings=1".into()))
+        .title("SketchShot")
+        .inner_size(720.0, 480.0)
+        .min_inner_size(660.0, 440.0)
+        .resizable(true)
+        .center()
+        .build()
+        .map_err(|e| format!("Failed to open Preferences window: {e}"))?;
+
+    #[cfg(target_os = "macos")]
+    {
+        let win_clone = window.clone();
+        let _ = app.run_on_main_thread(move || {
+            use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWindow};
+            let current_app = NSRunningApplication::currentApplication();
+            #[allow(deprecated)]
+            current_app
+                .activateWithOptions(NSApplicationActivationOptions::ActivateIgnoringOtherApps);
+            if let Ok(ptr) = win_clone.ns_window() {
+                unsafe {
+                    let ns_window = &*(ptr as *const NSWindow);
+                    ns_window.makeKeyAndOrderFront(None);
+                }
+            }
+        });
+    }
+
+    Ok(())
+}
+
+fn apply_capture_shortcut(app: &AppHandle, prev: &str, next: &str) -> Result<(), String> {
+    let trimmed = next.trim();
+    if trimmed.is_empty() {
+        return Err("Shortcut cannot be empty".to_string());
+    }
+    let _ = app.global_shortcut().unregister_all();
+    if let Err(err) = app.global_shortcut().register(trimmed) {
+        let _ = app.global_shortcut().register(prev);
+        return Err(format!("Failed to register shortcut '{trimmed}': {err}"));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn open_settings(app: AppHandle) -> Result<(), String> {
+    open_settings_window_internal(&app)
+}
+
+#[tauri::command]
+fn get_settings(state: tauri::State<SettingsState>) -> Result<AppSettings, String> {
+    let settings = state
+        .0
+        .lock()
+        .map_err(|_| "Failed to lock settings state".to_string())?;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+fn update_settings(
+    app: AppHandle,
+    state: tauri::State<SettingsState>,
+    next_settings: AppSettings,
+) -> Result<AppSettings, String> {
+    let prev_shortcut = {
+        let current = state
+            .0
+            .lock()
+            .map_err(|_| "Failed to lock settings state".to_string())?;
+        current.capture_shortcut.clone()
+    };
+
+    if prev_shortcut != next_settings.capture_shortcut {
+        apply_capture_shortcut(&app, &prev_shortcut, &next_settings.capture_shortcut)?;
+    }
+
+    save_settings_to_disk(&app, &next_settings)?;
+
+    {
+        let mut current = state
+            .0
+            .lock()
+            .map_err(|_| "Failed to lock settings state".to_string())?;
+        *current = next_settings.clone();
+    }
+
+    refresh_tray_menu(&app, &next_settings);
+    let _ = app.emit("settings-changed", &next_settings);
+    Ok(next_settings)
+}
+
+#[tauri::command]
+async fn test_translation(settings: AppSettings) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || test_translation_settings(&settings))
+        .await
+        .map_err(|e| format!("Translation test task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn translate_region(
+    state: tauri::State<'_, CaptureState>,
+    settings_state: tauri::State<'_, SettingsState>,
+    screen_index: usize,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<Vec<TranslatedBlock>, String> {
+    let cropped = crop_rgba_region(&state, screen_index, x, y, width, height)?;
+    let settings = settings_state
+        .0
+        .lock()
+        .map_err(|_| "Failed to lock settings state".to_string())?
+        .clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let blocks = recognize_text_blocks(&cropped)?;
+        if blocks.is_empty() {
+            return Ok(Vec::new());
+        }
+        translate_ocr_blocks(blocks, &settings)
+    })
+    .await
+    .map_err(|e| format!("Translation worker failed: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(CaptureState::default())
         .manage(PinState::default())
+        .manage(SettingsState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -810,25 +1014,31 @@ pub fn run() {
                 let _ = ensure_overlay_window(app.handle(), idx, None)?;
             }
 
-            // Register global shortcut: Cmd+Shift+O on macOS (Ctrl+Shift+O elsewhere)
-            #[cfg(target_os = "macos")]
-            let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::KeyO);
-            #[cfg(not(target_os = "macos"))]
-            let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
-
-            if let Err(err) = app.global_shortcut().register(shortcut) {
-                eprintln!("[SketchShot] failed to register global shortcut: {err}");
+            // Load persisted settings into memory
+            let loaded_settings = load_settings_from_disk(app.handle());
+            if let Ok(mut guard) = app.state::<SettingsState>().0.lock() {
+                *guard = loaded_settings.clone();
             }
 
-            // Setup system tray icon & menu
-            let capture_item =
-                MenuItem::with_id(app, "capture", "开始截图 (⌘⇧O)", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "退出 SketchShot", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&capture_item, &quit_item])?;
+            // Register configured global shortcut (fallback to default if invalid)
+            if let Err(err) = app
+                .global_shortcut()
+                .register(loaded_settings.capture_shortcut.as_str())
+            {
+                eprintln!(
+                    "[SketchShot] failed to register shortcut '{}': {err}; falling back to default",
+                    loaded_settings.capture_shortcut
+                );
+                let _ = app.global_shortcut().register(DEFAULT_SHORTCUT);
+            }
 
-            let mut tray_builder = TrayIconBuilder::new()
+            // Setup system tray icon & localized menu
+            let menu = build_tray_menu(app.handle(), &loaded_settings)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+
+            let mut tray_builder = TrayIconBuilder::with_id(TRAY_ID)
                 .menu(&menu)
-                .tooltip("SketchShot — 手绘截图工具")
+                .tooltip("SketchShot")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "capture" => {
                         let app_handle = app.clone();
@@ -838,13 +1048,22 @@ pub fn run() {
                             }
                         });
                     }
+                    "settings" => {
+                        if let Err(err) = open_settings_window_internal(app) {
+                            eprintln!("[SketchShot] failed to open preferences: {err}");
+                        }
+                    }
                     "quit" => {
                         app.exit(0);
                     }
                     _ => {}
                 });
 
-            if let Some(icon) = app.default_window_icon().cloned() {
+            if let Ok(tray_img) =
+                tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon.png"))
+            {
+                tray_builder = tray_builder.icon_templated(tray_img);
+            } else if let Some(icon) = app.default_window_icon().cloned() {
                 tray_builder = tray_builder.icon(icon);
             }
             tray_builder.build(app)?;
@@ -866,7 +1085,12 @@ pub fn run() {
             pin_region,
             pin_annotated_png,
             copy_pin_image,
-            close_pin_window
+            close_pin_window,
+            open_settings,
+            get_settings,
+            update_settings,
+            test_translation,
+            translate_region
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

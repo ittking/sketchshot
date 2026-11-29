@@ -1,17 +1,23 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
+import { getMessages } from "../i18n";
 import type { AnnotationStyle, AnnotationTool, Rect } from "../types/capture";
 
 interface FloatingToolbarProps {
   rect: Rect;
   viewportWidth: number;
   viewportHeight: number;
+  language: string;
   busy: boolean;
+  translating: boolean;
+  translationActive: boolean;
+  hasTranslation: boolean;
   activeTool: AnnotationTool | null;
   style: AnnotationStyle;
   nextStepNumber: number;
   onSelectTool: (tool: AnnotationTool) => void;
   onChangeStyle: (next: Partial<AnnotationStyle>) => void;
   onResetStepNumber: () => void;
+  onTranslate: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onPin: () => void;
@@ -90,12 +96,6 @@ const SketchSelectIcon: React.FC<SketchIconProps> = (p) => (
 const SketchRectIcon: React.FC<SketchIconProps> = (p) => (
   <SvgWrap {...p}>
     <path d="M4.3 5.2c5.1-.4 10.6-.3 15.3.1.4 4.5.3 9.4-.1 13.7-5.2.4-10.3.3-15.1-.2-.4-4.4-.5-9.2-.1-13.6z" />
-  </SvgWrap>
-);
-
-const SketchDiamondIcon: React.FC<SketchIconProps> = (p) => (
-  <SvgWrap {...p}>
-    <path d="M12.1 3.4c2.8 2.9 5.7 5.8 8.5 8.6-2.9 2.9-5.8 5.8-8.6 8.6-2.8-2.8-5.7-5.7-8.5-8.6 2.9-2.9 5.8-5.7 8.6-8.6z" />
   </SvgWrap>
 );
 
@@ -188,6 +188,17 @@ const SketchRedoIcon: React.FC<SketchIconProps> = (p) => (
   </SvgWrap>
 );
 
+const SketchTranslateIcon: React.FC<SketchIconProps> = (p) => (
+  <SvgWrap {...p}>
+    <path d="M4.5 6.8c3-.2 6-.2 9 0" />
+    <path d="M9 4.5v2.2" />
+    <path d="M11.6 6.8c-.9 3.1-2.8 5.6-5.9 7.3" />
+    <path d="M6.8 9.2c1.4 1.8 3.2 3.3 5.2 4.3" />
+    <path d="M13.3 19.3l3.1-7.8 3.2 7.8" />
+    <path d="M14.3 16.6h4.2" />
+  </SvgWrap>
+);
+
 const SketchPinIcon: React.FC<SketchIconProps> = (p) => (
   <SvgWrap {...p}>
     <path d="M14.2 4.2l5.6 5.6-2.4 2.2-1.8-.6-3.2 3.2.5 2.4-1.8 1.8-3.6-3.6-3.3 3.4 3.4-3.3-3.6-3.6 1.8-1.8 2.4.5 3.2-3.2-.6-1.8 2.4-2.2z" />
@@ -226,13 +237,18 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   rect,
   viewportWidth,
   viewportHeight,
+  language,
   busy,
+  translating,
+  translationActive,
+  hasTranslation,
   activeTool,
   style,
   nextStepNumber,
   onSelectTool,
   onChangeStyle,
   onResetStepNumber,
+  onTranslate,
   onUndo,
   onRedo,
   onPin,
@@ -240,6 +256,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   onSave,
   onCancel,
 }) => {
+  const t = getMessages(language);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [toolbarWidth, setToolbarWidth] = useState<number>(0);
 
@@ -294,19 +311,18 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     icon: React.FC<SketchIconProps>;
     label: string;
   }> = [
-    { id: "selection", icon: SketchSelectIcon, label: "选择/移动元素" },
-    { id: "rectangle", icon: SketchRectIcon, label: "手绘矩形" },
-    { id: "diamond", icon: SketchDiamondIcon, label: "手绘菱形" },
-    { id: "ellipse", icon: SketchEllipseIcon, label: "手绘椭圆" },
-    { id: "arrow", icon: SketchArrowIcon, label: "手绘箭头（单击可拐弯，双击结束）" },
-    { id: "line", icon: SketchLineIcon, label: "手绘连线/折线（单击可拐弯，双击结束）" },
-    { id: "freedraw", icon: SketchPenIcon, label: "自由画笔" },
-    { id: "highlighter", icon: SketchHighlighterIcon, label: "手绘荧光笔" },
-    { id: "sticky", icon: SketchStickyIcon, label: "手绘便利贴（拉框后双击可写字）" },
-    { id: "text", icon: SketchTextIcon, label: "手绘文字" },
-    { id: "step", icon: SketchStepIcon, label: "自增手绘序号 (①②③)" },
-    { id: "mosaic", icon: SketchMosaicIcon, label: "马赛克打码（拖拽框选）" },
-    { id: "eraser", icon: SketchEraserIcon, label: "橡皮擦" },
+    { id: "selection", icon: SketchSelectIcon, label: t.toolSelect },
+    { id: "rectangle", icon: SketchRectIcon, label: t.toolRect },
+    { id: "ellipse", icon: SketchEllipseIcon, label: t.toolEllipse },
+    { id: "arrow", icon: SketchArrowIcon, label: t.toolArrow },
+    { id: "line", icon: SketchLineIcon, label: t.toolLine },
+    { id: "freedraw", icon: SketchPenIcon, label: t.toolPen },
+    { id: "highlighter", icon: SketchHighlighterIcon, label: t.toolHighlighter },
+    { id: "sticky", icon: SketchStickyIcon, label: t.toolSticky },
+    { id: "text", icon: SketchTextIcon, label: t.toolText },
+    { id: "step", icon: SketchStepIcon, label: t.toolStep },
+    { id: "mosaic", icon: SketchMosaicIcon, label: t.toolMosaic },
+    { id: "eraser", icon: SketchEraserIcon, label: t.toolEraser },
   ];
 
   return (
@@ -329,7 +345,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                   }`}
                   onClick={() => onChangeStyle({ mosaicBlockSize: m.value })}
                 >
-                  {m.label}
+                  {m.value === 8 ? t.mosaicFine : m.value === 14 ? t.mosaicMedium : t.mosaicCoarse}
                 </button>
               ))}
             </div>
@@ -374,14 +390,14 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           {isStep && (
             <>
               <div className="toolbar-divider" />
-              <span className="step-indicator">下一序号: {nextStepNumber}</span>
+              <span className="step-indicator">{t.nextStepLabel(nextStepNumber)}</span>
               <button
                 type="button"
                 className="roughness-btn"
-                title="重置序号回 1"
+                title={t.resetToOne}
                 onClick={onResetStepNumber}
               >
-                重置为 1
+                {t.resetToOne}
               </button>
             </>
           )}
@@ -442,7 +458,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           <button
             type="button"
             className="toolbar-btn"
-            title="撤销 (⌘Z)"
+            title={t.toolUndo}
             disabled={busy}
             onClick={onUndo}
           >
@@ -451,7 +467,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           <button
             type="button"
             className="toolbar-btn"
-            title="重做 (⌘⇧Z)"
+            title={t.toolRedo}
             disabled={busy}
             onClick={onRedo}
           >
@@ -464,8 +480,19 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         <div className="toolbar-group">
           <button
             type="button"
+            className={`toolbar-btn ${
+              translationActive ? "toolbar-btn--active" : ""
+            } ${translating ? "toolbar-btn--loading" : ""}`}
+            title={hasTranslation ? t.toolToggleTranslation : t.toolTranslate}
+            disabled={busy || translating}
+            onClick={onTranslate}
+          >
+            <SketchTranslateIcon />
+          </button>
+          <button
+            type="button"
             className="toolbar-btn"
-            title="置顶钉图到桌面"
+            title={t.toolPin}
             disabled={busy}
             onClick={onPin}
           >
@@ -474,7 +501,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           <button
             type="button"
             className="toolbar-btn"
-            title="保存到桌面"
+            title={t.toolSave}
             disabled={busy}
             onClick={onSave}
           >
@@ -483,7 +510,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           <button
             type="button"
             className="toolbar-btn"
-            title="复制到剪贴板 (Enter)"
+            title={t.toolCopy}
             disabled={busy}
             onClick={onCopy}
           >
@@ -492,7 +519,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           <button
             type="button"
             className="toolbar-btn"
-            title="取消 (Esc)"
+            title={t.toolCancel}
             disabled={busy}
             onClick={onCancel}
           >
@@ -501,7 +528,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           <button
             type="button"
             className="toolbar-btn"
-            title="完成并复制 (Enter)"
+            title={t.toolDone}
             disabled={busy}
             onClick={onCopy}
           >

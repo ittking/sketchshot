@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Soft lavender gradient background -->
+    <linearGradient id="bgGrad" x1="120" y1="80" x2="904" y2="944" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c9bfff" />
+      <stop offset="52%" stop-color="#a596ff" />
+      <stop offset="100%" stop-color="#8370f2" />
+    </linearGradient>
+    <!-- Subtle inner top sheen -->
+    <linearGradient id="topSheen" x1="512" y1="90" x2="512" y2="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+    <!-- Soft shadow for foreground strokes -->
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#3c2a99" flood-opacity="0.24" />
+    </filter>
+    <!-- Warm cream paper accent for pencil -->
+    <linearGradient id="pencilGrad" x1="540" y1="300" x2="770" y2="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#f2efff" />
+    </linearGradient>
+  </defs>
+
+  <!-- macOS Big Sur / Sequoia standard icon canvas padding (100px inset, 185px radius) -->
+  <rect x="100" y="100" width="824" height="824" rx="188" fill="url(#bgGrad)" />
+  <rect x="100" y="100" width="824" height="824" rx="188" fill="url(#topSheen)" />
+  <rect x="104" y="104" width="816" height="816" rx="184" fill="none" stroke="#ffffff" stroke-opacity="0.32" stroke-width="8" />
+
+  <!-- Foreground hand-drawn screenshot frame + sketch pencil -->
+  <g filter="url(#softShadow)">
+    <!-- Hand-drawn dashed capture selection rectangle (slightly organic path) -->
+    <path
+      d="M 278 332 C 392 325, 514 326, 622 332 C 632 424, 631 540, 624 654 C 512 661, 390 660, 276 652 C 269 544, 270 434, 278 332 Z"
+      fill="#ffffff"
+      fill-opacity="0.16"
+      stroke="#ffffff"
+      stroke-width="26"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      stroke-dasharray="58 38"
+    />
+
+    <!-- Four crisp white selection corner handles -->
+    <rect x="242" y="296" width="66" height="66" rx="16" fill="#ffffff" />
+    <rect x="256" y="310" width="38" height="38" rx="9" fill="#9b8afb" />
+
+    <rect x="242" y="618" width="66" height="66" rx="16" fill="#ffffff" />
+    <rect x="256" y="632" width="38" height="38" rx="9" fill="#9b8afb" />
+
+    <rect x="590" y="618" width="66" height="66" rx="16" fill="#ffffff" />
+    <rect x="604" y="632" width="38" height="38" rx="9" fill="#9b8afb" />
+
+    <!-- Hand-drawn squiggle stroke inside frame -->
+    <path
+      d="M 338 552 C 378 510, 412 504, 444 534 C 476 564, 512 548, 548 498"
+      fill="none"
+      stroke="#fff3bf"
+      stroke-width="30"
+      stroke-linecap="round"
+    />
+
+    <!-- Hand-drawn sketch pencil overlapping top-right corner -->
+    <g transform="translate(650, 392) rotate(42)">
+      <!-- Pencil body -->
+      <rect x="-46" y="-172" width="92" height="252" rx="20" fill="url(#pencilGrad)" stroke="#ffffff" stroke-width="10" />
+      <!-- Eraser cap tint -->
+      <rect x="-41" y="-167" width="82" height="58" rx="14" fill="#ffdeeb" />
+      <!-- Ferrule band -->
+      <rect x="-46" y="-114" width="92" height="24" fill="#d8d1ff" />
+      <!-- Wood cone & lead tip -->
+      <path d="M -44 76 L 0 176 L 44 76 Z" fill="#fff3bf" stroke="#ffffff" stroke-width="8" stroke-linejoin="round" />
+      <path d="M -16 140 L 0 176 L 16 140 Z" fill="#5b4ed6" />
+    </g>
+  </g>
+</svg>

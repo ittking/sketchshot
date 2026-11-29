@@ -23,7 +23,6 @@ export type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 export type AnnotationTool =
   | "selection"
   | "rectangle"
-  | "diamond"
   | "ellipse"
   | "arrow"
   | "line"
@@ -41,4 +40,24 @@ export interface AnnotationStyle {
   strokeWidth: 1 | 2 | 4;
   roughness: 1 | 2;
   mosaicBlockSize: 8 | 14 | 22;
+}
+
+export interface AppSettings {
+  language: string;
+  captureShortcut: string;
+  targetLanguage: string;
+  translationProvider: "builtin" | "custom_ai" | string;
+  aiBaseUrl: string;
+  aiApiKey: string;
+  aiModel: string;
+}
+
+export interface TranslatedBlock {
+  originalText: string;
+  translatedText: string;
+  /** Normalized coordinates (0..1) relative to the selected capture region */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }

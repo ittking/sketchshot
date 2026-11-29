@@ -1,9 +1,11 @@
 import React, { useEffect, useRef } from "react";
+import { getMessages } from "../i18n";
 import type { CaptureMeta } from "../types/capture";
 
 interface MagnifierProps {
   bgImage: HTMLImageElement | null;
   meta: CaptureMeta;
+  language: string;
   cursorX: number;
   cursorY: number;
   viewportWidth: number;
@@ -30,12 +32,14 @@ function toHex(r: number, g: number, b: number): string {
 export const Magnifier: React.FC<MagnifierProps> = ({
   bgImage,
   meta,
+  language,
   cursorX,
   cursorY,
   viewportWidth,
   viewportHeight,
   onHexChange,
 }) => {
+  const t = getMessages(language);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const hexRef = useRef<string>("#000000");
@@ -174,7 +178,7 @@ export const Magnifier: React.FC<MagnifierProps> = ({
           <span>
             {physX}, {physY}
           </span>
-          <span className="magnifier-key">按 C 复制</span>
+          <span className="magnifier-key">{t.magnifierCopyKey}</span>
         </div>
       </div>
     </div>

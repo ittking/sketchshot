@@ -1,15 +1,18 @@
 import React, { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, GripVertical, RotateCcw, X } from "lucide-react";
+import { getMessages } from "../i18n";
 import { closePinWindow, copyPinImage } from "../lib/tauri-api";
 
 interface PinWindowProps {
   pinId: number;
   initialWidth: number;
   initialHeight: number;
+  language: string;
 }
 
-export const PinWindow: React.FC<PinWindowProps> = ({ pinId }) => {
+export const PinWindow: React.FC<PinWindowProps> = ({ pinId, language }) => {
+  const t = getMessages(language);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [copied, setCopied] = useState(false);
@@ -160,7 +163,7 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId }) => {
           <button
             type="button"
             className="pin-btn pin-btn--drag"
-            title="按住拖动窗口"
+            title={t.pinDragTooltip}
             onMouseDown={handleDragWindowMouseDown}
           >
             <GripVertical size={14} strokeWidth={2} />
@@ -168,7 +171,7 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId }) => {
           <button
             type="button"
             className="pin-btn"
-            title="重置为 100% (⌘0)"
+            title={t.pinResetZoomTooltip}
             onClick={handleResetZoom}
           >
             <RotateCcw size={13} strokeWidth={2} />
@@ -177,7 +180,7 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId }) => {
           <button
             type="button"
             className="pin-btn"
-            title="复制图片 (⌘C)"
+            title={t.pinCopyTooltip}
             onClick={() => void handleCopy()}
           >
             <Copy size={13} strokeWidth={2} />
@@ -185,7 +188,7 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId }) => {
           <button
             type="button"
             className="pin-btn pin-btn--close"
-            title="关闭钉图 (双击 / Esc / 右键)"
+            title={t.pinCloseTooltip}
             onClick={handleClose}
           >
             <X size={14} strokeWidth={2} />
@@ -197,7 +200,7 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId }) => {
         <div className="pin-zoom-badge">{Math.round(zoom * 100)}%</div>
       )}
 
-      {copied && <div className="pin-toast">已复制</div>}
+      {copied && <div className="pin-toast">{t.pinCopied}</div>}
     </div>
   );
 };

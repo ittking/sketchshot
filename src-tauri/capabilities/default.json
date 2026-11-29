@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for capture overlay windows and desktop pin windows",
-  "windows": ["overlay-*", "pin-*"],
+  "description": "Capability for capture overlays, desktop pin windows, and preferences window",
+  "windows": ["overlay-*", "pin-*", "settings"],
   "permissions": [
     "core:default",
     "core:window:allow-hide",

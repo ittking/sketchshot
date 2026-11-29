@@ -1,23 +1,27 @@
 import { exportToCanvas, getCommonBounds } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import type { CaptureMeta, Rect } from "../types/capture";
+import type { CaptureMeta, Rect, TranslatedBlock } from "../types/capture";
+import { renderTranslationOverlayCanvas } from "./translation-overlay";
 
 /**
- * Composites the selected region of the captured screen image with all visible
- * Excalidraw hand-drawn annotations at native Retina resolution.
- * Returns null if there are no annotations (caller can use the fast native Rust crop).
+ * Composites the selected region of the captured screen image with:
+ * 1. Optional in-place translated text overlay
+ * 2. All visible Excalidraw hand-drawn annotations
+ * at native Retina resolution.
+ * Returns null if there are neither annotations nor active translations (caller can use fast native Rust crop).
  */
 export async function composeAnnotatedPngBytes(
   bgImage: HTMLImageElement,
   meta: CaptureMeta,
   rect: Rect,
-  api: ExcalidrawImperativeAPI | null
+  api: ExcalidrawImperativeAPI | null,
+  translatedBlocks: TranslatedBlock[] = []
 ): Promise<Uint8Array | null> {
-  if (!api) return null;
-
-  const allElements = api.getSceneElements();
+  const allElements = api ? api.getSceneElements() : [];
   const visibleElements = allElements.filter((el) => !el.isDeleted);
-  if (visibleElements.length === 0) {
+  const hasTranslation = translatedBlocks.length > 0;
+
+  if (visibleElements.length === 0 && !hasTranslation) {
     return null;
   }
 
@@ -40,29 +44,41 @@ export async function composeAnnotatedPngBytes(
   // 1. Draw the exact cropped Retina background region
   ctx.drawImage(bgImage, srcX, srcY, outW, outH, 0, 0, outW, outH);
 
-  // 2. Render Excalidraw annotations transparently at Retina scale
-  const [minX, minY] = getCommonBounds(visibleElements);
-  const appState = api.getAppState();
-  const files = api.getFiles();
+  // 2. Draw in-place translated text overlay if active
+  if (hasTranslation) {
+    const translationCanvas = renderTranslationOverlayCanvas(
+      bgImage,
+      meta,
+      rect,
+      translatedBlocks
+    );
+    ctx.drawImage(translationCanvas, 0, 0);
+  }
 
-  const annotationCanvas = await exportToCanvas({
-    elements: visibleElements,
-    appState: {
-      ...appState,
-      exportBackground: false,
-      viewBackgroundColor: "transparent",
-      exportScale: scaleX,
-    },
-    files,
-    exportPadding: 0,
-  });
+  // 3. Render Excalidraw annotations transparently at Retina scale
+  if (api && visibleElements.length > 0) {
+    const [minX, minY] = getCommonBounds(visibleElements);
+    const appState = api.getAppState();
+    const files = api.getFiles();
 
-  // Align annotation canvas cleanly to its exact scene bounding origin (no global shadow on mosaic)
-  ctx.drawImage(
-    annotationCanvas,
-    Math.round(minX * scaleX),
-    Math.round(minY * scaleY)
-  );
+    const annotationCanvas = await exportToCanvas({
+      elements: visibleElements,
+      appState: {
+        ...appState,
+        exportBackground: false,
+        viewBackgroundColor: "transparent",
+        exportScale: scaleX,
+      },
+      files,
+      exportPadding: 0,
+    });
+
+    ctx.drawImage(
+      annotationCanvas,
+      Math.round(minX * scaleX),
+      Math.round(minY * scaleY)
+    );
+  }
 
   const blob = await new Promise<Blob | null>((resolve) =>
     composite.toBlob(resolve, "image/png")

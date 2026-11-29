@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { getMessages } from "../i18n";
 import { composeAnnotatedPngBytes } from "../lib/excalidraw-export";
-import { copyText } from "../lib/tauri-api";
+import { copyText, translateRegion } from "../lib/tauri-api";
+import { renderTranslationOverlayCanvas } from "../lib/translation-overlay";
 import type {
   AnnotationStyle,
   AnnotationTool,
   CaptureMeta,
   Rect,
   ResizeHandle,
+  TranslatedBlock,
 } from "../types/capture";
 import { FloatingToolbar } from "./FloatingToolbar";
 import { Magnifier } from "./Magnifier";
@@ -15,6 +18,7 @@ import { SketchCanvas, type SketchCanvasHandle } from "./SketchCanvas";
 interface SelectionOverlayProps {
   meta: CaptureMeta;
   imageSrc: string;
+  language: string;
   isActive: boolean;
   onRequestActivate: () => void;
   onSelectionLockChange: (locked: boolean) => void;
@@ -72,6 +76,7 @@ function isEditingTextInput(): boolean {
 export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   meta,
   imageSrc,
+  language,
   isActive,
   onRequestActivate,
   onSelectionLockChange,
@@ -80,6 +85,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   onPin,
   onCancel,
 }) => {
+  const t = getMessages(language);
   const [rect, setRect] = useState<Rect | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -87,6 +93,10 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   const [activeTool, setActiveTool] = useState<AnnotationTool | null>(null);
   const [style, setStyle] = useState<AnnotationStyle>(DEFAULT_STYLE);
   const [nextStepNumber, setNextStepNumber] = useState<number>(1);
+  const [translating, setTranslating] = useState(false);
+  const [translatedBlocks, setTranslatedBlocks] = useState<TranslatedBlock[]>([]);
+  const [showTranslation, setShowTranslation] = useState(false);
+  const [translationDataUrl, setTranslationDataUrl] = useState<string | null>(null);
   const [lastStandardColor, setLastStandardColor] = useState<string>("#e03131");
   const [lastHighlighterColor, setLastHighlighterColor] = useState<string>("#ffe066");
   const [lastStickyTheme, setLastStickyTheme] = useState<{ bg: string; stroke: string }>({
@@ -118,9 +128,22 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     setErrorMsg(null);
     setActiveTool(null);
     setNextStepNumber(1);
+    setTranslating(false);
+    setTranslatedBlocks([]);
+    setShowTranslation(false);
+    setTranslationDataUrl(null);
     interactionRef.current = { type: "idle" };
     setIsDragging(false);
   }, [meta.seq]);
+
+  // Clear cached translation overlay if selection box moves or resizes
+  useEffect(() => {
+    if (isDragging && translatedBlocks.length > 0) {
+      setTranslatedBlocks([]);
+      setShowTranslation(false);
+      setTranslationDataUrl(null);
+    }
+  }, [isDragging, translatedBlocks.length]);
 
   // Clear local selection if another screen becomes active
   useEffect(() => {
@@ -187,11 +210,56 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     async (target: Rect): Promise<Uint8Array | null> => {
       const bgImg = bgImageRef.current;
       const api = sketchRef.current?.getApi() ?? null;
-      if (!bgImg || !api) return null;
-      return composeAnnotatedPngBytes(bgImg, meta, target, api);
+      if (!bgImg) return null;
+      return composeAnnotatedPngBytes(
+        bgImg,
+        meta,
+        target,
+        api,
+        showTranslation ? translatedBlocks : []
+      );
     },
-    [meta]
+    [meta, showTranslation, translatedBlocks]
   );
+
+  const handleTranslate = useCallback(async () => {
+    if (!rect || rect.width < MIN_SIZE || rect.height < MIN_SIZE || translating) return;
+
+    // If already translated for this selection, toggle between translated and original view
+    if (translatedBlocks.length > 0) {
+      const nextShow = !showTranslation;
+      setShowTranslation(nextShow);
+      showToast(nextShow ? t.showingTranslationToast : t.showingOriginalToast);
+      return;
+    }
+
+    setTranslating(true);
+    setErrorMsg(null);
+    showToast(t.translatingToast);
+    try {
+      const blocks = await translateRegion(meta.screenIndex, rect);
+      if (blocks.length === 0) {
+        showToast(t.noTextFoundToast);
+        return;
+      }
+      setTranslatedBlocks(blocks);
+      setShowTranslation(true);
+      if (bgImageRef.current) {
+        const canvas = renderTranslationOverlayCanvas(
+          bgImageRef.current,
+          meta,
+          rect,
+          blocks
+        );
+        setTranslationDataUrl(canvas.toDataURL("image/png"));
+      }
+      showToast(t.translatedToast(blocks.length));
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setTranslating(false);
+    }
+  }, [rect, translating, translatedBlocks, showTranslation, meta, showToast, t]);
 
   const handleCopy = useCallback(async () => {
     if (!rect || rect.width < MIN_SIZE || rect.height < MIN_SIZE || busy) return;
@@ -302,7 +370,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
       ) {
         e.preventDefault();
         const hex = currentHexRef.current;
-        void copyText(hex).then(() => showToast(`已复制色值 ${hex}`));
+        void copyText(hex).then(() => showToast(t.copiedHex(hex)));
         return;
       }
 
@@ -492,15 +560,14 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
       {isActive && !hasValidRect && <div className="capture-dim-full" />}
 
       {isActive && !hasValidRect && (
-        <div className="capture-hint">
-          拖拽框选截图区域 · 按 C 复制取色 · 移动鼠标切换显示器 · Esc 取消
-        </div>
+        <div className="capture-hint">{t.captureHint}</div>
       )}
 
       {showMagnifier && cursorPos && (
         <Magnifier
           bgImage={bgImageRef.current}
           meta={meta}
+          language={language}
           cursorX={cursorPos.x}
           cursorY={cursorPos.y}
           viewportWidth={vw}
@@ -528,6 +595,15 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
               void handleCopy();
             }}
           >
+            {showTranslation && translationDataUrl && (
+              <img
+                className="translation-overlay-img"
+                src={translationDataUrl}
+                alt=""
+                draggable={false}
+              />
+            )}
+
             <SketchCanvas
               ref={sketchRef}
               activeTool={activeTool}
@@ -560,13 +636,18 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
               rect={rect}
               viewportWidth={vw}
               viewportHeight={vh}
+              language={language}
               busy={busy}
+              translating={translating}
+              translationActive={showTranslation && translatedBlocks.length > 0}
+              hasTranslation={translatedBlocks.length > 0}
               activeTool={activeTool}
               style={style}
               nextStepNumber={nextStepNumber}
               onSelectTool={handleSelectTool}
               onChangeStyle={handleChangeStyle}
               onResetStepNumber={() => setNextStepNumber(1)}
+              onTranslate={() => void handleTranslate()}
               onUndo={() => sketchRef.current?.undo()}
               onRedo={() => sketchRef.current?.redo()}
               onPin={handlePin}

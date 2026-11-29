@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PinWindow } from "./components/PinWindow";
 import { SelectionOverlay } from "./components/SelectionOverlay";
+import { SettingsWindow } from "./components/SettingsWindow";
 import {
   cancelCapture,
   copyAnnotatedPng,
   copyRegion,
   getCaptureMeta,
+  getSettings,
   notifyOverlayReady,
   onActiveScreenChanged,
   onCaptureReady,
+  onSettingsChanged,
   pinAnnotatedPng,
   pinRegion,
   saveAnnotatedPng,
@@ -20,12 +23,14 @@ import type { CaptureMeta, Rect } from "./types/capture";
 import "./App.css";
 
 function getWindowParams(): {
+  isSettings: boolean;
   pinId: number | null;
   pinW: number;
   pinH: number;
   screenIndex: number;
 } {
   const params = new URLSearchParams(window.location.search);
+  const isSettings = params.get("settings") === "1";
   const rawPin = params.get("pin");
   const pinId = rawPin ? Number.parseInt(rawPin, 10) : null;
   const pinW = Number.parseInt(params.get("w") ?? "400", 10) || 400;
@@ -33,6 +38,7 @@ function getWindowParams(): {
   const rawScreen = params.get("screen");
   const parsedScreen = rawScreen ? Number.parseInt(rawScreen, 10) : 0;
   return {
+    isSettings,
     pinId: pinId !== null && Number.isFinite(pinId) && pinId > 0 ? pinId : null,
     pinW,
     pinH,
@@ -40,7 +46,49 @@ function getWindowParams(): {
   };
 }
 
-function CaptureApp({ screenIndex }: { screenIndex: number }) {
+function useAppLanguage(): string {
+  const [language, setLanguage] = useState<string>("en");
+
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | null = null;
+
+    getSettings()
+      .then((s) => {
+        if (active && s?.language) {
+          setLanguage(s.language);
+        }
+      })
+      .catch(() => {});
+
+    onSettingsChanged((next) => {
+      if (active && next?.language) {
+        setLanguage(next.language);
+      }
+    }).then((fn) => {
+      if (active) {
+        unlisten = fn;
+      } else {
+        fn();
+      }
+    });
+
+    return () => {
+      active = false;
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  return language;
+}
+
+function CaptureApp({
+  screenIndex,
+  language,
+}: {
+  screenIndex: number;
+  language: string;
+}) {
   const [meta, setMeta] = useState<CaptureMeta | null>(null);
   const [readySrc, setReadySrc] = useState<string | null>(null);
   const [isActive, setIsActive] = useState(false);
@@ -171,6 +219,7 @@ function CaptureApp({ screenIndex }: { screenIndex: number }) {
       key={`${screenIndex}-${meta.seq}`}
       meta={meta}
       imageSrc={readySrc}
+      language={language}
       isActive={isActive}
       onRequestActivate={handleRequestActivate}
       onSelectionLockChange={handleSelectionLockChange}
@@ -184,6 +233,11 @@ function CaptureApp({ screenIndex }: { screenIndex: number }) {
 
 function App() {
   const params = useMemo(() => getWindowParams(), []);
+  const language = useAppLanguage();
+
+  if (params.isSettings) {
+    return <SettingsWindow />;
+  }
 
   if (params.pinId !== null) {
     return (
@@ -191,11 +245,12 @@ function App() {
         pinId={params.pinId}
         initialWidth={params.pinW}
         initialHeight={params.pinH}
+        language={language}
       />
     );
   }
 
-  return <CaptureApp screenIndex={params.screenIndex} />;
+  return <CaptureApp screenIndex={params.screenIndex} language={language} />;
 }
 
 export default App;

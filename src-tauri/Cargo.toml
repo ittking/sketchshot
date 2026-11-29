@@ -26,6 +26,7 @@ tauri-plugin-global-shortcut = "2.4.1"
 xcap = "0.9.11"
 arboard = "3.7.0"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+reqwest = { version = "0.13.5", features = ["blocking", "json", "query"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"

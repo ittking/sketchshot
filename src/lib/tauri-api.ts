@@ -1,6 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { CaptureMeta, Rect } from "../types/capture";
+import type {
+  AppSettings,
+  CaptureMeta,
+  Rect,
+  TranslatedBlock,
+} from "../types/capture";
 
 export async function getCaptureMeta(
   screenIndex: number
@@ -100,6 +105,41 @@ export async function copyPinImage(pinId: number): Promise<void> {
 
 export async function closePinWindow(pinId: number): Promise<void> {
   return invoke("close_pin_window", { pinId });
+}
+
+export async function getSettings(): Promise<AppSettings> {
+  return invoke<AppSettings>("get_settings");
+}
+
+export async function updateSettings(
+  nextSettings: AppSettings
+): Promise<AppSettings> {
+  return invoke<AppSettings>("update_settings", { nextSettings });
+}
+
+export async function testTranslation(settings: AppSettings): Promise<string> {
+  return invoke<string>("test_translation", { settings });
+}
+
+export async function translateRegion(
+  screenIndex: number,
+  rect: Rect
+): Promise<TranslatedBlock[]> {
+  return invoke<TranslatedBlock[]>("translate_region", {
+    screenIndex,
+    x: rect.x,
+    y: rect.y,
+    width: rect.width,
+    height: rect.height,
+  });
+}
+
+export function onSettingsChanged(
+  handler: (settings: AppSettings) => void
+): Promise<UnlistenFn> {
+  return listen<AppSettings>("settings-changed", (event) => {
+    handler(event.payload);
+  });
 }
 
 export function onCaptureReady(
