@@ -44,7 +44,7 @@ const DEFAULT_STYLE: AnnotationStyle = {
   backgroundColor: "transparent",
   strokeWidth: 2,
   roughness: 1,
-  mosaicBlockSize: 14,
+  mosaicBlockSize: 8,
 };
 
 function clamp(val: number, min: number, max: number): number {
@@ -269,7 +269,23 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
       }
 
       if (e.key === "Escape") {
+        // 1. If user is mid-drawing a multi-point arrow/line or text, let Excalidraw finish it first
+        if (sketchRef.current?.isDrawingLinearOrText()) {
+          window.setTimeout(() => {
+            setActiveTool(null);
+            sketchRef.current?.clearSelection();
+          }, 0);
+          return;
+        }
         e.preventDefault();
+        e.stopPropagation();
+        // 2. If any annotation tool is active, first Esc deactivates it (back to dragging/adjusting selection)
+        if (hasValidRect && activeTool !== null) {
+          setActiveTool(null);
+          sketchRef.current?.clearSelection();
+          return;
+        }
+        // 3. No active tool (or pressing Esc again) -> cancel and exit capture immediately
         void handleCancel();
         return;
       }
@@ -323,9 +339,9 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
       }
     };
 
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isActive, activeTool, rect, showMagnifier, vw, vh, handleCancel, handleCopy, showToast]);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [isActive, activeTool, hasValidRect, rect, showMagnifier, vw, vh, handleCancel, handleCopy, showToast]);
 
   // Pointer drag tracking
   useEffect(() => {
@@ -405,7 +421,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     }
     if (e.button !== 0) return;
 
-    if (activeTool !== null && rect) {
+    if (activeTool !== null && activeTool !== "selection" && rect) {
       return;
     }
 

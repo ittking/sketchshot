@@ -24,6 +24,8 @@ export interface SketchCanvasHandle {
   undo: () => void;
   redo: () => void;
   hasAnnotations: () => boolean;
+  isDrawingLinearOrText: () => boolean;
+  clearSelection: () => void;
 }
 
 interface SketchCanvasProps {
@@ -93,6 +95,61 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
     const [mosaicDrag, setMosaicDrag] = useState<Rect | null>(null);
     const mosaicStartRef = useRef<{ x: number; y: number } | null>(null);
+    const [stickyDrag, setStickyDrag] = useState<Rect | null>(null);
+    const stickyStartRef = useRef<{ x: number; y: number } | null>(null);
+    const [brushPos, setBrushPos] = useState<{ x: number; y: number } | null>(null);
+    const shiftPressedRef = useRef<boolean>(false);
+    // Store sticky note aspect ratio & base font metrics outside Excalidraw's frozen objects
+    const stickyMetaRef = useRef<
+      Map<string, { aspectRatio: number; baseWidth: number; baseFontSize: number }>
+    >(new Map());
+    const resizeSyncRafRef = useRef<number | null>(null);
+    const isSyncingStickyRef = useRef<boolean>(false);
+
+    useEffect(() => {
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Shift") shiftPressedRef.current = true;
+      };
+      const onKeyUp = (e: KeyboardEvent) => {
+        if (e.key === "Shift") shiftPressedRef.current = false;
+      };
+      window.addEventListener("keydown", onKeyDown);
+      window.addEventListener("keyup", onKeyUp);
+      return () => {
+        window.removeEventListener("keydown", onKeyDown);
+        window.removeEventListener("keyup", onKeyUp);
+        if (resizeSyncRafRef.current !== null) {
+          cancelAnimationFrame(resizeSyncRafRef.current);
+        }
+      };
+    }, []);
+
+    // Invert Shift behavior ONLY while actively resizing a sticky note (never while dragging/moving or editing text)
+    useEffect(() => {
+      const handlePointerMoveCapture = (e: PointerEvent) => {
+        if (!api || e.buttons === 0) return;
+        const appState = api.getAppState() as any;
+        // Never interfere while editing text or dragging/moving elements
+        if (appState?.editingTextElement || appState?.draggingElement) return;
+        const resizing = appState?.resizingElement;
+        if (!resizing || !stickyMetaRef.current.has(resizing.id)) return;
+
+        const realShift = shiftPressedRef.current;
+        try {
+          Object.defineProperty(e, "shiftKey", {
+            value: !realShift,
+            configurable: true,
+          });
+        } catch {
+          // Ignore if platform marks property non-configurable
+        }
+      };
+
+      window.addEventListener("pointermove", handlePointerMoveCapture, true);
+      return () => {
+        window.removeEventListener("pointermove", handlePointerMoveCapture, true);
+      };
+    }, [api]);
 
     const dispatchHistoryShortcut = (isRedo: boolean) => {
       const target =
@@ -122,6 +179,21 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
           if (!api) return false;
           return api.getSceneElements().some((el) => !el.isDeleted);
         },
+        isDrawingLinearOrText: () => {
+          if (!api) return false;
+          const st = api.getAppState() as any;
+          return Boolean(st?.editingTextElement || st?.editingLinearElement || st?.newElement);
+        },
+        clearSelection: () => {
+          if (!api) return;
+          api.updateScene({
+            appState: {
+              selectedElementIds: {},
+              selectedGroupIds: {},
+            },
+          });
+          api.setActiveTool({ type: "selection", locked: false });
+        },
       }),
       [api]
     );
@@ -130,19 +202,14 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     useEffect(() => {
       if (!api || !activeTool) return;
 
-      // Custom overlay tools (step / mosaic) handle their own pointer events
-      if (activeTool === "step" || activeTool === "mosaic") {
+      // Custom overlay tools (step / mosaic / sticky) handle their own pointer events
+      if (activeTool === "step" || activeTool === "mosaic" || activeTool === "sticky") {
         api.setActiveTool({ type: "selection", locked: false });
         return;
       }
 
       const isHighlighter = activeTool === "highlighter";
-      const isSticky = activeTool === "sticky";
-      const excalidrawTool = isHighlighter
-        ? "freedraw"
-        : isSticky
-          ? "rectangle"
-          : activeTool;
+      const excalidrawTool = isHighlighter ? "freedraw" : activeTool;
 
       const highlighterWidth =
         style.strokeWidth === 1 ? 2 : style.strokeWidth === 2 ? 4 : 8;
@@ -151,13 +218,11 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
         appState: {
           viewBackgroundColor: "transparent",
           currentItemStrokeColor: style.strokeColor,
-          currentItemBackgroundColor: isSticky ? style.backgroundColor : "transparent",
+          currentItemBackgroundColor: "transparent",
           currentItemFillStyle: "solid",
           currentItemStrokeWidth: isHighlighter
             ? highlighterWidth
-            : isSticky
-              ? 2
-              : style.strokeWidth,
+            : style.strokeWidth,
           currentItemRoughness: 1,
           currentItemOpacity: isHighlighter ? 42 : 100,
           currentItemFontFamily: 5, // Excalifont (hand-drawn) with Xiaolai CJK fallback
@@ -170,9 +235,26 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
 
       api.setActiveTool({
         type: excalidrawTool,
-        locked: excalidrawTool !== "selection" && excalidrawTool !== "text",
+        locked: excalidrawTool !== "selection",
       });
     }, [api, activeTool, style]);
+
+    // Refresh Excalidraw's cached container offsets whenever the selection box moves or resizes
+    useEffect(() => {
+      if (!api) return;
+      api.refresh();
+      const raf = requestAnimationFrame(() => {
+        api.refresh();
+      });
+      return () => cancelAnimationFrame(raf);
+    }, [
+      api,
+      selectionRect.x,
+      selectionRect.y,
+      selectionRect.width,
+      selectionRect.height,
+      activeTool,
+    ]);
 
     // Lock zoom and pan so annotations stay 1:1 aligned with the screenshot region
     useEffect(() => {
@@ -303,13 +385,119 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       });
     };
 
+    // Custom tool: borderless sharp-corner paper sticky note with soft drop shadow
+    const handleStickyMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+      if (e.button !== 0 || !containerRef.current) return;
+      e.stopPropagation();
+      const bounds = containerRef.current.getBoundingClientRect();
+      const x = e.clientX - bounds.left;
+      const y = e.clientY - bounds.top;
+      stickyStartRef.current = { x, y };
+      setStickyDrag({ x, y, width: 0, height: 0 });
+    };
+
+    const handleStickyMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!stickyStartRef.current || !containerRef.current) return;
+      const bounds = containerRef.current.getBoundingClientRect();
+      const cx = Math.max(0, Math.min(bounds.width, e.clientX - bounds.left));
+      const cy = Math.max(0, Math.min(bounds.height, e.clientY - bounds.top));
+      const start = stickyStartRef.current;
+      setStickyDrag({
+        x: Math.min(start.x, cx),
+        y: Math.min(start.y, cy),
+        width: Math.abs(cx - start.x),
+        height: Math.abs(cy - start.y),
+      });
+    };
+
+    const handleStickyMouseUp = () => {
+      const drag = stickyDrag;
+      const start = stickyStartRef.current;
+      stickyStartRef.current = null;
+      setStickyDrag(null);
+
+      if (!api || !start) return;
+
+      // Single click creates a crisp 160x140 square sticky note; drag uses custom rectangle
+      const isClick = !drag || (drag.width < 16 && drag.height < 16);
+      const x = isClick ? Math.max(0, start.x - 80) : drag.x;
+      const y = isClick ? Math.max(0, start.y - 70) : drag.y;
+      const w = isClick ? 160 : Math.max(40, drag.width);
+      const h = isClick ? 140 : Math.max(36, drag.height);
+
+      const bgColor =
+        style.backgroundColor && style.backgroundColor !== "transparent"
+          ? style.backgroundColor
+          : "#fff3bf";
+
+      // Single pure borderless sharp-corner rectangle:
+      // 4 corners & edges align 100% with Excalidraw resize handles and support free resizing.
+      // Soft paper shadow is rendered cleanly via canvas drop-shadow & export compositing.
+      const created = convertToExcalidrawElements([
+        {
+          type: "rectangle",
+          x,
+          y,
+          width: w,
+          height: h,
+          strokeColor: "transparent",
+          backgroundColor: bgColor,
+          fillStyle: "solid",
+          strokeWidth: 0,
+          roughness: 0,
+          opacity: 100,
+          roundness: null,
+        } as any,
+      ]);
+
+      if (created[0]) {
+        stickyMetaRef.current.set(created[0].id, {
+          aspectRatio: w / Math.max(1, h),
+          baseWidth: w,
+          baseFontSize: 20,
+        });
+      }
+
+      api.updateScene({
+        elements: [...api.getSceneElements(), ...created],
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+    };
+
     const interactive = activeTool !== null;
-    const isCustomTool = activeTool === "step" || activeTool === "mosaic";
+    const isCustomTool =
+      activeTool === "step" || activeTool === "mosaic" || activeTool === "sticky";
+    const showBrushCursor =
+      activeTool === "highlighter" || activeTool === "freedraw";
+
+    // Excalidraw freedraw renders stroke diameter at ~4.2x of strokeWidth
+    const effectiveStrokeWidth =
+      activeTool === "highlighter"
+        ? style.strokeWidth === 1
+          ? 2
+          : style.strokeWidth === 2
+            ? 4
+            : 8
+        : style.strokeWidth;
+    const brushDiameter = Math.max(6, Math.round(effectiveStrokeWidth * 4.2));
+
+    const handleCanvasMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!showBrushCursor || !containerRef.current) return;
+      const bounds = containerRef.current.getBoundingClientRect();
+      setBrushPos({
+        x: e.clientX - bounds.left,
+        y: e.clientY - bounds.top,
+      });
+    };
 
     return (
       <div
         ref={containerRef}
-        className={`sketch-canvas-host ${interactive ? "sketch-canvas-host--active" : ""}`}
+        className={`sketch-canvas-host ${interactive ? "sketch-canvas-host--active" : ""} ${
+          showBrushCursor ? "sketch-canvas-host--brush" : ""
+        }`}
+        onMouseMove={handleCanvasMouseMove}
+        onMouseLeave={() => setBrushPos(null)}
         onMouseDown={(e) => {
           if (interactive) {
             e.stopPropagation();
@@ -323,6 +511,80 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       >
         <Excalidraw
           excalidrawAPI={(instance) => setApi(instance)}
+          onChange={(_elements, appState) => {
+            if (isSyncingStickyRef.current || !api) return;
+            if ((appState as any).editingTextElement || (appState as any).draggingElement) {
+              return;
+            }
+
+            const resizing = appState.resizingElement as any;
+            if (!resizing) return;
+
+            const stickyMeta = stickyMetaRef.current.get(resizing.id);
+            if (!stickyMeta) return;
+
+            const currentW = Math.max(20, resizing.width);
+            const currentH = Math.max(20, resizing.height);
+
+            // Holding Shift: free width/height resizing -> record updated base metrics
+            if (shiftPressedRef.current) {
+              const sceneEls = api.getSceneElements();
+              const boundText = sceneEls.find(
+                (el: any) => el.type === "text" && el.containerId === resizing.id && !el.isDeleted
+              ) as any;
+              stickyMetaRef.current.set(resizing.id, {
+                aspectRatio: currentW / currentH,
+                baseWidth: currentW,
+                baseFontSize: boundText?.fontSize ?? stickyMeta.baseFontSize,
+              });
+              return;
+            }
+
+            // Without Shift: Excalidraw natively scales the sticky rectangle proportionally;
+            // we only smoothly sync the bound text's fontSize (never fighting Excalidraw over height).
+            if (resizeSyncRafRef.current !== null) return;
+            const targetId = resizing.id;
+            resizeSyncRafRef.current = requestAnimationFrame(() => {
+              resizeSyncRafRef.current = null;
+              if (!api || shiftPressedRef.current) return;
+
+              const liveElements = api.getSceneElements();
+              const liveRect = liveElements.find(
+                (el) => el.id === targetId && !el.isDeleted
+              ) as any;
+              if (!liveRect) return;
+
+              const latestMeta = stickyMetaRef.current.get(targetId);
+              if (!latestMeta) return;
+
+              const boundText = liveElements.find(
+                (el: any) => el.type === "text" && el.containerId === targetId && !el.isDeleted
+              ) as any;
+              if (!boundText) return;
+
+              const scale = liveRect.width / Math.max(1, latestMeta.baseWidth);
+              const targetFontSize = Math.max(
+                10,
+                Math.min(72, Math.round(latestMeta.baseFontSize * scale))
+              );
+              if (Math.abs((boundText.fontSize ?? 20) - targetFontSize) < 1) return;
+
+              isSyncingStickyRef.current = true;
+              try {
+                const nextElements = liveElements.map((el: any) =>
+                  el.id === boundText.id ? { ...el, fontSize: targetFontSize } : el
+                );
+                api.updateScene({
+                  elements: nextElements,
+                  captureUpdate: CaptureUpdateAction.NEVER,
+                });
+              } finally {
+                window.setTimeout(() => {
+                  isSyncingStickyRef.current = false;
+                }, 0);
+              }
+            });
+          }}
           initialData={{
             elements: [],
             appState: {
@@ -385,6 +647,52 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
                 }}
               />
             )}
+          </div>
+        )}
+        {isCustomTool && activeTool === "sticky" && (
+          <div
+            className="custom-tool-layer custom-tool-layer--mosaic"
+            onMouseDown={handleStickyMouseDown}
+            onMouseMove={handleStickyMouseMove}
+            onMouseUp={handleStickyMouseUp}
+            onMouseLeave={handleStickyMouseUp}
+          >
+            {stickyDrag && stickyDrag.width > 4 && stickyDrag.height > 4 && (
+              <div
+                className="sticky-preview"
+                style={{
+                  left: stickyDrag.x,
+                  top: stickyDrag.y,
+                  width: stickyDrag.width,
+                  height: stickyDrag.height,
+                  backgroundColor:
+                    style.backgroundColor && style.backgroundColor !== "transparent"
+                      ? style.backgroundColor
+                      : "#fff3bf",
+                }}
+              />
+            )}
+          </div>
+        )}
+
+        {showBrushCursor && brushPos && (
+          <div
+            className="brush-cursor-preview"
+            style={{
+              left: brushPos.x,
+              top: brushPos.y,
+              width: brushDiameter,
+              height: brushDiameter,
+              backgroundColor:
+                activeTool === "highlighter" ? style.strokeColor : "transparent",
+              opacity: activeTool === "highlighter" ? 0.52 : 0.9,
+              borderColor:
+                activeTool === "highlighter"
+                  ? "rgba(15, 23, 42, 0.45)"
+                  : style.strokeColor,
+            }}
+          >
+            <span className="brush-cursor-dot" />
           </div>
         )}
       </div>

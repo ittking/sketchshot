@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
-import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
-import { Copy, X } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Copy, GripVertical, RotateCcw, X } from "lucide-react";
 import { closePinWindow, copyPinImage } from "../lib/tauri-api";
 
 interface PinWindowProps {
@@ -9,14 +9,18 @@ interface PinWindowProps {
   initialHeight: number;
 }
 
-export const PinWindow: React.FC<PinWindowProps> = ({
-  pinId,
-  initialWidth,
-  initialHeight,
-}) => {
-  const [scale, setScale] = useState(1);
+export const PinWindow: React.FC<PinWindowProps> = ({ pinId }) => {
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [copied, setCopied] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
+  const panStartRef = useRef<{
+    mouseX: number;
+    mouseY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
 
   const handleClose = () => {
     void closePinWindow(pinId);
@@ -32,7 +36,12 @@ export const PinWindow: React.FC<PinWindowProps> = ({
     }
   };
 
-  // Esc to close, Cmd+C to copy
+  const handleResetZoom = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  // Esc to close, Cmd+C to copy, Cmd+0 to reset image zoom
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -41,32 +50,83 @@ export const PinWindow: React.FC<PinWindowProps> = ({
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c") {
         e.preventDefault();
         void handleCopy();
+      } else if ((e.metaKey || e.ctrlKey) && e.key === "0") {
+        e.preventDefault();
+        handleResetZoom();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [pinId]);
 
-  // Wheel to zoom the pinned window smoothly
+  // Smooth pan tracking when image is zoomed in
+  useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      const start = panStartRef.current;
+      if (!start) return;
+      setPan({
+        x: start.originX + (e.clientX - start.mouseX),
+        y: start.originY + (e.clientY - start.mouseY),
+      });
+    };
+
+    const onMouseUp = () => {
+      if (panStartRef.current) {
+        panStartRef.current = null;
+        setIsPanning(false);
+      }
+    };
+
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+    };
+  }, []);
+
+  // Mouse wheel / trackpad pinch zooms ONLY the image inside the pin window (window size stays unchanged)
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.08 : 0.92;
-    const nextScale = Math.max(0.25, Math.min(3.0, scale * factor));
-    setScale(nextScale);
-    const nextW = Math.max(80, Math.round(initialWidth * nextScale));
-    const nextH = Math.max(50, Math.round(initialHeight * nextScale));
-    void getCurrentWindow().setSize(new LogicalSize(nextW, nextH));
+    const intensity = e.ctrlKey ? 0.015 : 0.0025;
+    const factor = Math.exp(-e.deltaY * intensity);
+    setZoom((prev) => {
+      const next = Math.max(0.25, Math.min(5.0, prev * factor));
+      if (next <= 1.01) {
+        setPan({ x: 0, y: 0 });
+      }
+      return next;
+    });
   };
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.button === 0) {
-      void getCurrentWindow().startDragging();
+    if (e.button !== 0) return;
+
+    // When image is zoomed in (> 100%), dragging inside pans the image;
+    // at <= 100% (or holding Cmd/Alt), dragging moves the pin window itself.
+    if (zoom > 1.01 && !e.metaKey && !e.altKey) {
+      panStartRef.current = {
+        mouseX: e.clientX,
+        mouseY: e.clientY,
+        originX: pan.x,
+        originY: pan.y,
+      };
+      setIsPanning(true);
+      return;
     }
+
+    void getCurrentWindow().startDragging();
+  };
+
+  const handleDragWindowMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    void getCurrentWindow().startDragging();
   };
 
   return (
     <div
-      className="pin-root"
+      className={`pin-root ${isPanning ? "pin-root--panning" : ""}`}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onMouseDown={handleMouseDown}
@@ -77,12 +137,19 @@ export const PinWindow: React.FC<PinWindowProps> = ({
         handleClose();
       }}
     >
-      <img
-        className="pin-image"
-        src={`sketchshot://localhost/pin/${pinId}.png`}
-        alt=""
-        draggable={false}
-      />
+      <div
+        className="pin-stage"
+        style={{
+          transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+        }}
+      >
+        <img
+          className="pin-image"
+          src={`sketchshot://localhost/pin/${pinId}.png`}
+          alt=""
+          draggable={false}
+        />
+      </div>
 
       {hovered && (
         <div
@@ -90,14 +157,30 @@ export const PinWindow: React.FC<PinWindowProps> = ({
           onMouseDown={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
         >
-          <span className="pin-scale">{Math.round(scale * 100)}%</span>
+          <button
+            type="button"
+            className="pin-btn pin-btn--drag"
+            title="按住拖动窗口"
+            onMouseDown={handleDragWindowMouseDown}
+          >
+            <GripVertical size={14} strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className="pin-btn"
+            title="重置为 100% (⌘0)"
+            onClick={handleResetZoom}
+          >
+            <RotateCcw size={13} strokeWidth={2} />
+          </button>
+          <div className="pin-divider" />
           <button
             type="button"
             className="pin-btn"
             title="复制图片 (⌘C)"
             onClick={() => void handleCopy()}
           >
-            <Copy size={13} />
+            <Copy size={13} strokeWidth={2} />
           </button>
           <button
             type="button"
@@ -105,9 +188,13 @@ export const PinWindow: React.FC<PinWindowProps> = ({
             title="关闭钉图 (双击 / Esc / 右键)"
             onClick={handleClose}
           >
-            <X size={13} />
+            <X size={14} strokeWidth={2} />
           </button>
         </div>
+      )}
+
+      {(hovered || Math.round(zoom * 100) !== 100) && (
+        <div className="pin-zoom-badge">{Math.round(zoom * 100)}%</div>
       )}
 
       {copied && <div className="pin-toast">已复制</div>}

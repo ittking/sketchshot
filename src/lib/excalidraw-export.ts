@@ -57,7 +57,7 @@ export async function composeAnnotatedPngBytes(
     exportPadding: 0,
   });
 
-  // Align annotation canvas to its exact scene bounding origin
+  // Align annotation canvas cleanly to its exact scene bounding origin (no global shadow on mosaic)
   ctx.drawImage(
     annotationCanvas,
     Math.round(minX * scaleX),

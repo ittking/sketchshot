@@ -26,7 +26,7 @@ const TOOLBAR_GAP = 10;
 
 const STANDARD_COLORS = [
   { value: "#e03131", label: "手绘红" },
-  { value: "#6965db", label: "手绘淡紫" },
+  { value: "#9b8afb", label: "手绘浅紫" },
   { value: "#f08c00", label: "手绘橙" },
   { value: "#2f9e44", label: "手绘绿" },
   { value: "#1e1e1e", label: "炭黑" },

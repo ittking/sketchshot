@@ -134,9 +134,9 @@ export const Magnifier: React.FC<MagnifierProps> = ({
       ctx.stroke();
     }
 
-    // Highlight exact center pixel crosshair with lavender theme color
+    // Highlight exact center pixel crosshair with soft light lavender
     const cStart = half * CELL_PX;
-    ctx.strokeStyle = "#6965db";
+    ctx.strokeStyle = "#b4a7ff";
     ctx.lineWidth = 2;
     ctx.strokeRect(cStart + 1, cStart + 1, CELL_PX - 2, CELL_PX - 2);
   }, [bgImage, meta, cursorX, cursorY, onHexChange]);
