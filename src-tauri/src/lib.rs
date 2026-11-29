@@ -673,10 +673,10 @@ fn create_pin_window(
 }
 
 #[tauri::command]
-fn pin_region(
+async fn pin_region(
     app: AppHandle,
-    state: tauri::State<CaptureState>,
-    pin_state: tauri::State<PinState>,
+    state: tauri::State<'_, CaptureState>,
+    pin_state: tauri::State<'_, PinState>,
     screen_index: usize,
     x: f64,
     y: f64,
@@ -706,9 +706,9 @@ fn pin_region(
 }
 
 #[tauri::command]
-fn pin_annotated_png(
+async fn pin_annotated_png(
     app: AppHandle,
-    pin_state: tauri::State<PinState>,
+    pin_state: tauri::State<'_, PinState>,
     png_bytes: Vec<u8>,
     width: f64,
     height: f64,
@@ -894,7 +894,7 @@ fn sync_autostart(app: &AppHandle, enabled: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_settings(app: AppHandle) -> Result<(), String> {
+async fn open_settings(app: AppHandle) -> Result<(), String> {
     open_settings_window_internal(&app, false)
 }
 

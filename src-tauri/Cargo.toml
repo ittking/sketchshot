@@ -35,6 +35,17 @@ objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", features = ["NSGeometry", "NSArray"] }
 objc2-app-kit = { version = "0.3.2", features = ["NSWindow", "NSScreen", "NSEvent", "NSRunningApplication"] }
 
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Media_Ocr",
+    "Graphics_Imaging",
+    "Security_Cryptography",
+    "Storage_Streams",
+    "Globalization",
+    "Foundation",
+    "Foundation_Collections",
+] }
+
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
