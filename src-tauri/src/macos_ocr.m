@@ -74,8 +74,8 @@ char *sketchshot_macos_ocr_rgba(const uint8_t *rgba_data, uint32_t width, uint32
 
         request.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
         request.usesLanguageCorrection = YES;
-        if (@available(macOS 13.0, *)) {
-            request.automaticallyDetectsLanguage = YES;
+        if ([request respondsToSelector:@selector(setAutomaticallyDetectsLanguage:)]) {
+            [request setValue:@YES forKey:@"automaticallyDetectsLanguage"];
         } else {
             request.recognitionLanguages = @[@"zh-Hans", @"en-US", @"ja-JP", @"ko-KR"];
         }

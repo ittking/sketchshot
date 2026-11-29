@@ -21,6 +21,7 @@ fn main() {
             .args([
                 "-arch",
                 clang_arch,
+                "-mmacosx-version-min=11.0",
                 "-fobjc-arc",
                 "-O2",
                 "-c",
