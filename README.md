@@ -19,6 +19,10 @@
 
 It combines the instant, frictionless capture flow of WeChat Screenshot with the warm, sketchy visual identity of Excalidraw—so every bug report, product walkthrough, and technical document looks clean and expressive.
 
+<p align="center">
+  <img src="./docs/showcase.png" alt="SketchShot Feature Showcase" width="960" />
+</p>
+
 ---
 
 ## Features

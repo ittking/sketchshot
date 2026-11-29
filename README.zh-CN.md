@@ -19,6 +19,10 @@
 
 它将微信截图般顺手的极速圈选体验，与 Excalidraw 温暖松弛的手绘美学结合在一起——无论是 Bug 反馈、产品演示还是文档配图，都能一气呵成。
 
+<p align="center">
+  <img src="./docs/showcase.png" alt="SketchShot 全功能效果演示" width="960" />
+</p>
+
 ---
 
 ## 核心功能

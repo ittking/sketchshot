@@ -1,0 +1,404 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760">
+  <defs>
+    <!-- Studio soft lavender backdrop -->
+    <linearGradient id="studioBg" x1="0" y1="0" x2="1280" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f5f3ff" />
+      <stop offset="50%" stop-color="#ebe6ff" />
+      <stop offset="100%" stop-color="#dfd7ff" />
+    </linearGradient>
+
+    <pattern id="bgDots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#8b7cf6" fill-opacity="0.14" />
+    </pattern>
+
+    <!-- Shadows -->
+    <filter id="winShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="20" stdDeviation="24" flood-color="#2e1f7a" flood-opacity="0.18" />
+    </filter>
+    <filter id="barShadow" x="-15%" y="-25%" width="130%" height="180%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#1e1b4b" flood-opacity="0.22" />
+    </filter>
+    <filter id="loupeShadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#0f172a" flood-opacity="0.32" />
+    </filter>
+    <filter id="stickyShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#1e1b4b" flood-opacity="0.14" />
+    </filter>
+
+    <!-- Chart area fill -->
+    <linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9b8afb" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#9b8afb" stop-opacity="0.02" />
+    </linearGradient>
+
+    <!-- Mask for dimmed overlay outside the selection box -->
+    <mask id="dimMask">
+      <rect x="76" y="42" width="1128" height="676" rx="16" fill="#ffffff" />
+      <rect x="136" y="96" width="940" height="516" fill="#000000" />
+    </mask>
+
+    <!-- Clip for app window -->
+    <clipPath id="winClip">
+      <rect x="76" y="42" width="1128" height="676" rx="16" />
+    </clipPath>
+  </defs>
+
+  <!-- Outer studio canvas -->
+  <rect width="1280" height="760" fill="url(#studioBg)" />
+  <rect width="1280" height="760" fill="url(#bgDots)" />
+
+  <!-- macOS App Window being captured -->
+  <g filter="url(#winShadow)">
+    <g clip-path="url(#winClip)">
+      <!-- Window base -->
+      <rect x="76" y="42" width="1128" height="676" fill="#ffffff" />
+
+      <!-- Top titlebar -->
+      <rect x="76" y="42" width="1128" height="44" fill="#fafafc" />
+      <line x1="76" y1="86" x2="1204" y2="86" stroke="#ececf2" stroke-width="1" />
+      <!-- Traffic lights -->
+      <circle cx="102" cy="64" r="6" fill="#ff5f57" />
+      <circle cx="122" cy="64" r="6" fill="#febc2e" />
+      <circle cx="142" cy="64" r="6" fill="#28c840" />
+      <!-- Search pill in titlebar -->
+      <rect x="470" y="51" width="340" height="26" rx="7" fill="#f1f1f6" />
+      <text x="640" y="68" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#8e8ea0">
+        cloud.acme.dev — Analytics Workspace
+      </text>
+
+      <!-- Left App Sidebar -->
+      <rect x="76" y="86" width="196" height="632" fill="#f7f7fb" />
+      <line x1="272" y1="86" x2="272" y2="718" stroke="#ececf2" stroke-width="1" />
+      <text x="104" y="122" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="15" font-weight="700" fill="#1e1b4b">
+        Acme Cloud
+      </text>
+      <rect x="92" y="142" width="164" height="32" rx="8" fill="#ece9ff" />
+      <text x="114" y="162" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" font-weight="600" fill="#6c5ce7">Overview</text>
+      <text x="114" y="202" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" fill="#64748b">Deployments</text>
+      <text x="114" y="236" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" fill="#64748b">API Keys</text>
+      <text x="114" y="270" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" fill="#64748b">Team Billing</text>
+      <text x="114" y="304" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" fill="#64748b">Audit Logs</text>
+
+      <!-- Main Dashboard Content -->
+      <text x="304" y="132" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="22" font-weight="700" fill="#0f172a">
+        Release Dashboard
+      </text>
+      <text x="304" y="154" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12.5" fill="#64748b">
+        Real-time performance metrics &amp; deployment telemetry
+      </text>
+
+      <!-- Deploy button top-right -->
+      <rect x="946" y="114" width="104" height="34" rx="9" fill="#6c5ce7" />
+      <text x="998" y="135" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" font-weight="600" fill="#ffffff">
+        Deploy v0.1
+      </text>
+
+      <!-- 3 KPI Metric Cards -->
+      <!-- Card 1 -->
+      <rect x="304" y="176" width="234" height="96" rx="12" fill="#ffffff" stroke="#e8e8f0" stroke-width="1" />
+      <text x="324" y="202" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#64748b">Monthly Revenue</text>
+      <text x="324" y="238" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="28" font-weight="700" fill="#0f172a">$48,290</text>
+      <text x="456" y="236" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12.5" font-weight="600" fill="#16a34a">+28.4%</text>
+
+      <!-- Card 2 -->
+      <rect x="556" y="176" width="234" height="96" rx="12" fill="#ffffff" stroke="#e8e8f0" stroke-width="1" />
+      <text x="576" y="202" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#64748b">Active Users</text>
+      <text x="576" y="238" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="28" font-weight="700" fill="#0f172a">19,420</text>
+      <text x="692" y="236" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12.5" font-weight="600" fill="#16a34a">+14.2%</text>
+
+      <!-- Card 3 (Will show In-Place OCR Translation!) -->
+      <rect x="808" y="176" width="242" height="96" rx="12" fill="#ffffff" stroke="#e8e8f0" stroke-width="1" />
+      <!-- In-place translated patch seamlessly matching card bg -->
+      <rect x="822" y="188" width="160" height="22" rx="4" fill="#ffffff" />
+      <text x="828" y="203" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12.5" font-weight="500" fill="#18181b">系统响应延迟（已翻译）</text>
+      <text x="828" y="238" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="28" font-weight="700" fill="#0f172a">42 ms</text>
+      <rect x="920" y="220" width="112" height="22" rx="4" fill="#ffffff" />
+      <text x="924" y="235" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="12" font-weight="600" fill="#16a34a">运行正常 · 极速</text>
+
+      <!-- Chart Card -->
+      <rect x="304" y="290" width="486" height="174" rx="12" fill="#ffffff" stroke="#e8e8f0" stroke-width="1" />
+      <text x="324" y="316" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13.5" font-weight="600" fill="#0f172a">Traffic &amp; Conversion Trend</text>
+      <!-- Highlighted text line inside chart card -->
+      <text x="324" y="338" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#475569">
+        Peak throughput reached 3.4k req/s after v0.1 release
+      </text>
+      <!-- Grid lines -->
+      <line x1="324" y1="366" x2="770" y2="366" stroke="#f1f5f9" stroke-width="1" />
+      <line x1="324" y1="402" x2="770" y2="402" stroke="#f1f5f9" stroke-width="1" />
+      <line x1="324" y1="438" x2="770" y2="438" stroke="#f1f5f9" stroke-width="1" />
+      <!-- Trend line & area -->
+      <path d="M 324 432 L 398 416 L 472 422 L 546 392 L 620 398 L 694 362 L 768 352 L 768 442 L 324 442 Z" fill="url(#chartFill)" />
+      <path d="M 324 432 L 398 416 L 472 422 L 546 392 L 620 398 L 694 362 L 768 352" fill="none" stroke="#8b7cf6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+      <circle cx="694" cy="362" r="4.5" fill="#ffffff" stroke="#8b7cf6" stroke-width="2.5" />
+
+      <!-- Right Info Card -->
+      <rect x="808" y="290" width="242" height="174" rx="12" fill="#ffffff" stroke="#e8e8f0" stroke-width="1" />
+      <text x="828" y="316" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13.5" font-weight="600" fill="#0f172a">Release Checklist</text>
+      <text x="828" y="346" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#475569">• Multi-monitor freeze</text>
+      <text x="828" y="372" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#475569">• Excalidraw sketch engine</text>
+      <text x="828" y="398" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#475569">• Native Vision OCR</text>
+      <text x="828" y="424" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#475569">• Floating desktop Pin</text>
+
+      <!-- Bottom Sensitive Credentials Table (to showcase Mosaic!) -->
+      <rect x="304" y="482" width="746" height="108" rx="12" fill="#ffffff" stroke="#e8e8f0" stroke-width="1" />
+      <text x="324" y="508" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" font-weight="600" fill="#0f172a">Production Credentials</text>
+      <line x1="304" y1="520" x2="1050" y2="520" stroke="#f1f5f9" stroke-width="1" />
+      <text x="324" y="544" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#64748b">Admin Email</text>
+      <text x="456" y="544" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#334155">ops@acme.dev</text>
+      <text x="640" y="544" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#64748b">API Secret</text>
+      <text x="730" y="544" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#334155">sk-live-98a7f2c...</text>
+      <text x="324" y="572" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#64748b">Region</text>
+      <text x="456" y="572" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#334155">ap-east-1 (Hong Kong)</text>
+      <text x="640" y="572" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" fill="#64748b">Status</text>
+      <text x="730" y="572" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12" font-weight="600" fill="#16a34a">Active</text>
+
+      <!-- Dimmed dark capture backdrop outside selection box -->
+      <rect x="76" y="42" width="1128" height="676" fill="#0f172a" fill-opacity="0.42" mask="url(#dimMask)" />
+    </g>
+  </g>
+
+  <!-- ==================== HAND-DRAWN ANNOTATIONS INSIDE SELECTION ==================== -->
+
+  <!-- 1. Highlighter stroke (translucent yellow over text line) -->
+  <path
+    d="M 320 334 C 425 331, 520 335, 622 332"
+    fill="none"
+    stroke="#ffe066"
+    stroke-opacity="0.56"
+    stroke-width="18"
+    stroke-linecap="round"
+  />
+
+  <!-- 2. Hand-drawn Red Rectangle around Monthly Revenue card -->
+  <path
+    d="M 299 172 C 378 169, 464 171, 542 173 C 544 208, 543 242, 541 276 C 460 278, 376 277, 298 275 C 296 240, 297 205, 299 172 Z"
+    fill="none"
+    stroke="#e03131"
+    stroke-width="3"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- 3. Hand-drawn Soft Purple Ellipse around Deploy button -->
+  <path
+    d="M 998 104 C 1038 103, 1062 115, 1061 131 C 1060 148, 1034 159, 996 158 C 956 157, 934 146, 935 130 C 936 113, 960 105, 998 104 Z"
+    fill="none"
+    stroke="#9b8afb"
+    stroke-width="3"
+    stroke-linecap="round"
+  />
+
+  <!-- 4. Hand-drawn Bent Arrow pointing cleanly from blank sidebar area to Monthly Revenue -->
+  <path
+    d="M 206 346 C 232 296, 254 244, 290 226"
+    fill="none"
+    stroke="#e03131"
+    stroke-width="3"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 275 222 L 292 225 L 281 239"
+    fill="none"
+    stroke="#e03131"
+    stroke-width="3"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- 5. Hand-drawn Text label in clean whitespace (zero overlap) -->
+  <text x="158" y="372" font-family="'Excalifont', 'Comic Sans MS', cursive" font-size="19" font-weight="600" fill="#e03131" transform="rotate(-3, 200, 372)">
+    Q4 +28% !
+  </text>
+
+  <!-- 6. Hand-drawn Bent Polyline (Orange) pointing from chart peak -->
+  <path
+    d="M 698 354 L 732 316 L 780 316"
+    fill="none"
+    stroke="#f08c00"
+    stroke-width="2.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="698" cy="354" r="3.5" fill="#f08c00" />
+
+  <!-- 7. Freehand Pen green emphasis underline -->
+  <path
+    d="M 572 251 C 602 246, 636 254, 672 248"
+    fill="none"
+    stroke="#2f9e44"
+    stroke-width="3.2"
+    stroke-linecap="round"
+  />
+
+  <!-- 8. Borderless Sharp-Corner Sticky Note (warm yellow, slight tilt, clean micro-shadow) -->
+  <g transform="translate(868, 336) rotate(-2.5)" filter="url(#stickyShadow)">
+    <rect x="0" y="0" width="154" height="112" fill="#fff3bf" />
+    <text x="16" y="34" font-family="'Excalifont', 'PingFang SC', cursive" font-size="15" font-weight="600" fill="#3b2f10">
+      Note:
+    </text>
+    <text x="16" y="60" font-family="'Excalifont', 'PingFang SC', cursive" font-size="14" fill="#4b3c14">
+      Ready to ship
+    </text>
+    <text x="16" y="84" font-family="'Excalifont', 'PingFang SC', cursive" font-size="14" fill="#4b3c14">
+      v0.1 open source!
+    </text>
+  </g>
+
+  <!-- 9. Auto-Increment Hand-Drawn Step Badges (1, 2, 3) -->
+  <!-- Step 1 -->
+  <g transform="translate(286, 166)">
+    <path d="M 16 1 C 25 0.5, 31.5 7, 31 16 C 30.5 25, 24.5 31.5, 15.5 31 C 6.5 30.5, 0.5 24, 1 15.5 C 1.5 7, 7.5 1.5, 16 1 Z" fill="#f08c00" stroke="#f08c00" stroke-width="1.5" />
+    <text x="16" y="21.5" text-anchor="middle" font-family="'Excalifont', sans-serif" font-size="16" font-weight="700" fill="#ffffff">1</text>
+  </g>
+  <!-- Step 2 -->
+  <g transform="translate(794, 166)">
+    <path d="M 16 1 C 25 0.5, 31.5 7, 31 16 C 30.5 25, 24.5 31.5, 15.5 31 C 6.5 30.5, 0.5 24, 1 15.5 C 1.5 7, 7.5 1.5, 16 1 Z" fill="#9b8afb" stroke="#9b8afb" stroke-width="1.5" />
+    <text x="16" y="21.5" text-anchor="middle" font-family="'Excalifont', sans-serif" font-size="16" font-weight="700" fill="#ffffff">2</text>
+  </g>
+  <!-- Step 3 -->
+  <g transform="translate(920, 114)">
+    <path d="M 16 1 C 25 0.5, 31.5 7, 31 16 C 30.5 25, 24.5 31.5, 15.5 31 C 6.5 30.5, 0.5 24, 1 15.5 C 1.5 7, 7.5 1.5, 16 1 Z" fill="#e03131" stroke="#e03131" stroke-width="1.5" />
+    <text x="16" y="21.5" text-anchor="middle" font-family="'Excalifont', sans-serif" font-size="16" font-weight="700" fill="#ffffff">3</text>
+  </g>
+
+  <!-- 10. Crisp Fine-Grain Borderless Mosaic over sensitive email & API Secret (zero shadow) -->
+  <g>
+    <!-- Over ops@acme.dev -->
+    <g transform="translate(450, 528)">
+      <rect x="0" y="0" width="8" height="8" fill="#cbd5e1" /><rect x="8" y="0" width="8" height="8" fill="#94a3b8" /><rect x="16" y="0" width="8" height="8" fill="#e2e8f0" /><rect x="24" y="0" width="8" height="8" fill="#64748b" /><rect x="32" y="0" width="8" height="8" fill="#cbd5e1" /><rect x="40" y="0" width="8" height="8" fill="#94a3b8" /><rect x="48" y="0" width="8" height="8" fill="#e2e8f0" /><rect x="56" y="0" width="8" height="8" fill="#94a3b8" /><rect x="64" y="0" width="8" height="8" fill="#64748b" /><rect x="72" y="0" width="8" height="8" fill="#cbd5e1" /><rect x="80" y="0" width="8" height="8" fill="#94a3b8" /><rect x="88" y="0" width="8" height="8" fill="#e2e8f0" /><rect x="96" y="0" width="8" height="8" fill="#cbd5e1" /><rect x="104" y="0" width="8" height="8" fill="#94a3b8" />
+      <rect x="0" y="8" width="8" height="8" fill="#94a3b8" /><rect x="8" y="8" width="8" height="8" fill="#475569" /><rect x="16" y="8" width="8" height="8" fill="#cbd5e1" /><rect x="24" y="8" width="8" height="8" fill="#94a3b8" /><rect x="32" y="8" width="8" height="8" fill="#475569" /><rect x="40" y="8" width="8" height="8" fill="#cbd5e1" /><rect x="48" y="8" width="8" height="8" fill="#64748b" /><rect x="56" y="8" width="8" height="8" fill="#e2e8f0" /><rect x="64" y="8" width="8" height="8" fill="#94a3b8" /><rect x="72" y="8" width="8" height="8" fill="#475569" /><rect x="80" y="8" width="8" height="8" fill="#cbd5e1" /><rect x="88" y="8" width="8" height="8" fill="#64748b" /><rect x="96" y="8" width="8" height="8" fill="#94a3b8" /><rect x="104" y="8" width="8" height="8" fill="#e2e8f0" />
+      <rect x="0" y="16" width="8" height="8" fill="#e2e8f0" /><rect x="8" y="16" width="8" height="8" fill="#cbd5e1" /><rect x="16" y="16" width="8" height="8" fill="#94a3b8" /><rect x="24" y="16" width="8" height="8" fill="#e2e8f0" /><rect x="32" y="16" width="8" height="8" fill="#94a3b8" /><rect x="40" y="16" width="8" height="8" fill="#e2e8f0" /><rect x="48" y="16" width="8" height="8" fill="#cbd5e1" /><rect x="56" y="16" width="8" height="8" fill="#64748b" /><rect x="64" y="16" width="8" height="8" fill="#e2e8f0" /><rect x="72" y="16" width="8" height="8" fill="#cbd5e1" /><rect x="80" y="16" width="8" height="8" fill="#94a3b8" /><rect x="88" y="16" width="8" height="8" fill="#e2e8f0" /><rect x="96" y="16" width="8" height="8" fill="#cbd5e1" /><rect x="104" y="16" width="8" height="8" fill="#cbd5e1" />
+    </g>
+    <!-- Over API Secret (completely covers text) -->
+    <g transform="translate(724, 528)">
+      <rect x="0" y="0" width="8" height="8" fill="#94a3b8" /><rect x="8" y="0" width="8" height="8" fill="#cbd5e1" /><rect x="16" y="0" width="8" height="8" fill="#64748b" /><rect x="24" y="0" width="8" height="8" fill="#e2e8f0" /><rect x="32" y="0" width="8" height="8" fill="#94a3b8" /><rect x="40" y="0" width="8" height="8" fill="#475569" /><rect x="48" y="0" width="8" height="8" fill="#cbd5e1" /><rect x="56" y="0" width="8" height="8" fill="#94a3b8" /><rect x="64" y="0" width="8" height="8" fill="#e2e8f0" /><rect x="72" y="0" width="8" height="8" fill="#64748b" /><rect x="80" y="0" width="8" height="8" fill="#cbd5e1" /><rect x="88" y="0" width="8" height="8" fill="#94a3b8" /><rect x="96" y="0" width="8" height="8" fill="#475569" /><rect x="104" y="0" width="8" height="8" fill="#e2e8f0" /><rect x="112" y="0" width="8" height="8" fill="#cbd5e1" /><rect x="120" y="0" width="8" height="8" fill="#94a3b8" /><rect x="128" y="0" width="8" height="8" fill="#e2e8f0" /><rect x="136" y="0" width="8" height="8" fill="#cbd5e1" />
+      <rect x="0" y="8" width="8" height="8" fill="#cbd5e1" /><rect x="8" y="8" width="8" height="8" fill="#475569" /><rect x="16" y="8" width="8" height="8" fill="#94a3b8" /><rect x="24" y="8" width="8" height="8" fill="#64748b" /><rect x="32" y="8" width="8" height="8" fill="#e2e8f0" /><rect x="40" y="8" width="8" height="8" fill="#94a3b8" /><rect x="48" y="8" width="8" height="8" fill="#475569" /><rect x="56" y="8" width="8" height="8" fill="#cbd5e1" /><rect x="64" y="8" width="8" height="8" fill="#94a3b8" /><rect x="72" y="8" width="8" height="8" fill="#e2e8f0" /><rect x="80" y="8" width="8" height="8" fill="#64748b" /><rect x="88" y="8" width="8" height="8" fill="#cbd5e1" /><rect x="96" y="8" width="8" height="8" fill="#94a3b8" /><rect x="104" y="8" width="8" height="8" fill="#475569" /><rect x="112" y="8" width="8" height="8" fill="#e2e8f0" /><rect x="120" y="8" width="8" height="8" fill="#cbd5e1" /><rect x="128" y="8" width="8" height="8" fill="#94a3b8" /><rect x="136" y="8" width="8" height="8" fill="#e2e8f0" />
+      <rect x="0" y="16" width="8" height="8" fill="#e2e8f0" /><rect x="8" y="16" width="8" height="8" fill="#94a3b8" /><rect x="16" y="16" width="8" height="8" fill="#cbd5e1" /><rect x="24" y="16" width="8" height="8" fill="#94a3b8" /><rect x="32" y="16" width="8" height="8" fill="#cbd5e1" /><rect x="40" y="16" width="8" height="8" fill="#e2e8f0" /><rect x="48" y="16" width="8" height="8" fill="#94a3b8" /><rect x="56" y="16" width="8" height="8" fill="#e2e8f0" /><rect x="64" y="16" width="8" height="8" fill="#cbd5e1" /><rect x="72" y="16" width="8" height="8" fill="#94a3b8" /><rect x="80" y="16" width="8" height="8" fill="#e2e8f0" /><rect x="88" y="16" width="8" height="8" fill="#64748b" /><rect x="96" y="16" width="8" height="8" fill="#cbd5e1" /><rect x="104" y="16" width="8" height="8" fill="#94a3b8" /><rect x="112" y="16" width="8" height="8" fill="#cbd5e1" /><rect x="120" y="16" width="8" height="8" fill="#e2e8f0" /><rect x="128" y="16" width="8" height="8" fill="#cbd5e1" /><rect x="136" y="16" width="8" height="8" fill="#94a3b8" />
+    </g>
+  </g>
+
+  <!-- ==================== SELECTION BOX (Soft Lavender #a89cff) ==================== -->
+  <rect x="136" y="96" width="940" height="516" fill="none" stroke="#a89cff" stroke-width="2.5" stroke-dasharray="8 6" />
+
+  <!-- Size Badge top-left -->
+  <rect x="136" y="64" width="88" height="24" rx="5" fill="#12161e" fill-opacity="0.84" />
+  <text x="180" y="80" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" font-weight="500" fill="#f8fafc">
+    1880 × 1032
+  </text>
+
+  <!-- 8 Soft-Lavender Resize Handles -->
+  <g fill="#ffffff" stroke="#a89cff" stroke-width="2">
+    <rect x="131" y="91" width="10" height="10" rx="2.5" />
+    <rect x="601" y="91" width="10" height="10" rx="2.5" />
+    <rect x="1071" y="91" width="10" height="10" rx="2.5" />
+    <rect x="1071" y="349" width="10" height="10" rx="2.5" />
+    <rect x="1071" y="607" width="10" height="10" rx="2.5" />
+    <rect x="601" y="607" width="10" height="10" rx="2.5" />
+    <rect x="131" y="607" width="10" height="10" rx="2.5" />
+    <rect x="131" y="349" width="10" height="10" rx="2.5" />
+  </g>
+
+  <!-- ==================== PIXEL MAGNIFIER & HEX COLOR PICKER ==================== -->
+  <g transform="translate(1098, 412)" filter="url(#loupeShadow)">
+    <rect x="0" y="0" width="136" height="176" rx="12" fill="#12161e" fill-opacity="0.9" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1" />
+    <!-- 9x9 zoomed pixel grid -->
+    <g transform="translate(7, 7)">
+      <rect x="0" y="0" width="122" height="122" rx="6" fill="#23203b" />
+      <!-- Pixel rows -->
+      <rect x="12" y="12" width="14" height="14" fill="#e8e4ff" /><rect x="26" y="12" width="14" height="14" fill="#d5ceff" /><rect x="40" y="12" width="14" height="14" fill="#b4a7ff" /><rect x="54" y="12" width="14" height="14" fill="#9b8afb" /><rect x="68" y="12" width="14" height="14" fill="#8b7cf6" /><rect x="82" y="12" width="14" height="14" fill="#7c6ee6" /><rect x="96" y="12" width="14" height="14" fill="#6c5ce7" />
+      <rect x="12" y="26" width="14" height="14" fill="#f1edff" /><rect x="26" y="26" width="14" height="14" fill="#dfd9ff" /><rect x="40" y="26" width="14" height="14" fill="#c3b8ff" /><rect x="54" y="26" width="14" height="14" fill="#a89cff" /><rect x="68" y="26" width="14" height="14" fill="#9b8afb" /><rect x="82" y="26" width="14" height="14" fill="#8b7cf6" /><rect x="96" y="26" width="14" height="14" fill="#7c6ee6" />
+      <rect x="12" y="40" width="14" height="14" fill="#ffffff" /><rect x="26" y="40" width="14" height="14" fill="#f5f3ff" /><rect x="40" y="40" width="14" height="14" fill="#d5ceff" /><rect x="54" y="40" width="14" height="14" fill="#a89cff" /><rect x="68" y="40" width="14" height="14" fill="#9b8afb" /><rect x="82" y="40" width="14" height="14" fill="#8b7cf6" /><rect x="96" y="40" width="14" height="14" fill="#7c6ee6" />
+      <rect x="12" y="54" width="14" height="14" fill="#ffffff" /><rect x="26" y="54" width="14" height="14" fill="#faf9ff" /><rect x="40" y="54" width="14" height="14" fill="#dfd9ff" /><rect x="54" y="54" width="14" height="14" fill="#a89cff" /><rect x="68" y="54" width="14" height="14" fill="#9b8afb" /><rect x="82" y="54" width="14" height="14" fill="#8b7cf6" /><rect x="96" y="54" width="14" height="14" fill="#6c5ce7" />
+      <rect x="12" y="68" width="14" height="14" fill="#ffffff" /><rect x="26" y="68" width="14" height="14" fill="#f1edff" /><rect x="40" y="68" width="14" height="14" fill="#c3b8ff" /><rect x="54" y="68" width="14" height="14" fill="#9b8afb" /><rect x="68" y="68" width="14" height="14" fill="#8b7cf6" /><rect x="82" y="68" width="14" height="14" fill="#7c6ee6" /><rect x="96" y="68" width="14" height="14" fill="#6c5ce7" />
+      <rect x="12" y="82" width="14" height="14" fill="#f8fafc" /><rect x="26" y="82" width="14" height="14" fill="#e2e8f0" /><rect x="40" y="82" width="14" height="14" fill="#cbd5e1" /><rect x="54" y="82" width="14" height="14" fill="#94a3b8" /><rect x="68" y="82" width="14" height="14" fill="#64748b" /><rect x="82" y="82" width="14" height="14" fill="#475569" /><rect x="96" y="82" width="14" height="14" fill="#334155" />
+      <rect x="12" y="96" width="14" height="14" fill="#f1f5f9" /><rect x="26" y="96" width="14" height="14" fill="#cbd5e1" /><rect x="40" y="96" width="14" height="14" fill="#94a3b8" /><rect x="54" y="96" width="14" height="14" fill="#64748b" /><rect x="68" y="96" width="14" height="14" fill="#475569" /><rect x="82" y="96" width="14" height="14" fill="#334155" /><rect x="96" y="96" width="14" height="14" fill="#1e293b" />
+      <!-- Soft lavender center pixel box -->
+      <rect x="54" y="54" width="14" height="14" fill="none" stroke="#b4a7ff" stroke-width="2.2" />
+    </g>
+    <!-- Color info -->
+    <rect x="9" y="138" width="12" height="12" rx="3" fill="#a89cff" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1" />
+    <text x="27" y="148" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#f8fafc">#A89CFF</text>
+    <text x="9" y="166" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10" fill="#94a3b8">1024, 540</text>
+    <text x="127" y="166" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10" fill="#cbd5e1">C to copy</text>
+  </g>
+
+  <!-- ==================== FLOATING HAND-DRAWN TOOLBAR (Right-aligned) ==================== -->
+  <g transform="translate(396, 626)" filter="url(#barShadow)">
+    <rect x="0" y="0" width="680" height="46" rx="12" fill="#fcfcfd" fill-opacity="0.95" stroke="#0f172a" stroke-opacity="0.11" stroke-width="1" />
+
+    <!-- Active soft-lavender pill behind Arrow tool & Translate tool -->
+    <rect x="112" y="7" width="32" height="32" rx="8" fill="#eeecff" />
+    <rect x="480" y="7" width="32" height="32" rx="8" fill="#eeecff" />
+
+    <!-- Tool Icons (24x24 scaled to 18x18 inside 32x32 slots) -->
+    <g stroke="#1e293b" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <!-- 1. Select -->
+      <g transform="translate(17, 14) scale(0.75)"><path d="M5.5 4.2c.2 4.8.6 9.8 1.2 14.2.3-.3 2.5-2.7 3.8-4.1 1.9 1.7 3.7 3.6 5.4 5.2l1.8-1.9c-1.7-1.6-3.4-3.3-5.2-5 1.9-.6 4.4-1.2 6.3-1.5-4.3-2.5-8.9-4.9-13.3-6.9z"/></g>
+      <!-- 2. Rect -->
+      <g transform="translate(51, 14) scale(0.75)"><path d="M4.3 5.2c5.1-.4 10.6-.3 15.3.1.4 4.5.3 9.4-.1 13.7-5.2.4-10.3.3-15.1-.2-.4-4.4-.5-9.2-.1-13.6z"/></g>
+      <!-- 3. Ellipse -->
+      <g transform="translate(85, 14) scale(0.75)"><path d="M12.4 4.1c4.9-.2 8.4 3.4 8.2 8.1-.2 4.6-3.9 8.1-8.7 8-4.7-.1-8.5-3.6-8.4-8.3.1-4.5 3.8-7.6 8.9-7.8z"/></g>
+      <!-- 4. Arrow (Active lavender) -->
+      <g transform="translate(119, 14) scale(0.75)" stroke="#7c6ee6"><path d="M5.2 18.6c3.8-3.6 8.2-7.8 13.2-12.7"/><path d="M11.6 5.6c2.5-.1 4.9-.1 7.1.1-.2 2.3-.3 4.8-.2 7.2"/></g>
+      <!-- 5. Line -->
+      <g transform="translate(153, 14) scale(0.75)"><path d="M4.2 17.5c2.4-2.8 4.4-5.4 6.2-7.8 1.5 1.8 2.9 3.6 4.4 5.2 1.8-2.6 3.5-5.3 5.1-8.2"/></g>
+      <!-- 6. Pen -->
+      <g transform="translate(187, 14) scale(0.75)"><path d="M15.8 4.4l3.8 3.8c-3.4 3.5-7 7.1-10.5 10.6l-4.6 1 1-4.6c3.5-3.6 6.9-7.2 10.3-10.8z"/><path d="M13.6 6.8l3.6 3.6"/></g>
+      <!-- 7. Highlighter -->
+      <g transform="translate(221, 14) scale(0.75)"><path d="M14.2 4.2l5.2 5.2-7.6 7.7-5.2-5.2 7.6-7.7z"/><path d="M6.6 11.9l-2.3 5.7 5.6-2.4"/><path d="M4.5 20.2h15"/></g>
+      <!-- 8. Sticky -->
+      <g transform="translate(255, 14) scale(0.75)"><path d="M4.5 4.4c5.1-.2 10.2-.2 15.1.1.2 3.8.2 7.6.1 10.5l-4.7 4.7c-3.4.1-7 .1-10.5-.1-.2-5-.2-10.1 0-15.2z"/><path d="M14.8 19.6c0-1.7.1-3.3.2-4.7 1.5-.1 3.1-.1 4.6-.1"/></g>
+      <!-- 9. Text -->
+      <g transform="translate(289, 14) scale(0.75)"><path d="M5.5 19.2c2.1-5.1 4.3-10.1 6.5-15 2.1 5 4.4 10 6.5 15"/><path d="M8.1 14.3c2.6-.2 5.3-.2 7.9 0"/></g>
+      <!-- 10. Step ① -->
+      <g transform="translate(323, 14) scale(0.75)"><path d="M12.2 3.3c5-.2 8.7 3.7 8.6 8.7-.1 4.9-3.9 8.7-8.8 8.6-4.9-.1-8.8-3.8-8.7-8.7.1-4.8 3.9-8.4 8.9-8.6z"/><path d="M10.4 9.3c.7-.6 1.4-1.2 2-1.7-.1 3-.1 6 0 9"/><path d="M10.1 16.6c1.5-.1 3-.1 4.5 0"/></g>
+      <!-- 11. Mosaic -->
+      <g transform="translate(357, 14) scale(0.75)"><path d="M4 4.3c5.3-.3 10.8-.2 16 .1.3 5.2.2 10.4-.1 15.4-5.2.3-10.6.2-15.8-.1-.3-5.1-.3-10.3-.1-15.4z"/><rect x="6.2" y="6.2" width="3.8" height="3.8" rx="0.6" fill="#1e293b" stroke="none"/><rect x="14" y="6.2" width="3.8" height="3.8" rx="0.6" fill="#1e293b" stroke="none"/><rect x="10.1" y="10.1" width="3.8" height="3.8" rx="0.6" fill="#1e293b" stroke="none"/><rect x="6.2" y="14" width="3.8" height="3.8" rx="0.6" fill="#1e293b" stroke="none"/><rect x="14" y="14" width="3.8" height="3.8" rx="0.6" fill="#1e293b" stroke="none"/></g>
+      <!-- 12. Eraser -->
+      <g transform="translate(391, 14) scale(0.75)"><path d="M7.2 19.4l-3.4-3.4c-.8-.8-.8-2 0-2.8l7.9-7.9c.8-.8 2.1-.8 2.9 0l5.4 5.4c.8.8.8 2 0 2.8l-5.8 5.9H7.2z"/><path d="M9.6 8.4l6.2 6.2"/><path d="M13.5 19.4h6.8"/></g>
+
+      <!-- Divider 1 -->
+      <line x1="418" y1="12" x2="418" y2="34" stroke="#0f172a" stroke-opacity="0.14" stroke-width="1" />
+
+      <!-- 13. Undo -->
+      <g transform="translate(427, 14) scale(0.75)"><path d="M8.6 6.2L4.2 10.4l4.5 4.3"/><path d="M4.8 10.4h8.6c3.7 0 6.2 2.2 6.2 5.3 0 1.4-.5 2.5-1.4 3.3"/></g>
+      <!-- 14. Redo -->
+      <g transform="translate(454, 14) scale(0.75)"><path d="M15.4 6.2l4.4 4.2-4.5 4.3"/><path d="M19.2 10.4h-8.6c-3.7 0-6.2 2.2-6.2 5.3 0 1.4.5 2.5 1.4 3.3"/></g>
+
+      <!-- Divider 2 -->
+      <line x1="477" y1="12" x2="477" y2="34" stroke="#0f172a" stroke-opacity="0.14" stroke-width="1" />
+
+      <!-- 15. Translate (Active lavender) -->
+      <g transform="translate(487, 14) scale(0.75)" stroke="#7c6ee6"><path d="M4.5 6.8c3-.2 6-.2 9 0"/><path d="M9 4.5v2.2"/><path d="M11.6 6.8c-.9 3.1-2.8 5.6-5.9 7.3"/><path d="M6.8 9.2c1.4 1.8 3.2 3.3 5.2 4.3"/><path d="M13.3 19.3l3.1-7.8 3.2 7.8"/><path d="M14.3 16.6h4.2"/></g>
+      <!-- 16. Pin -->
+      <g transform="translate(521, 14) scale(0.75)"><path d="M14.2 4.2l5.6 5.6-2.4 2.2-1.8-.6-3.2 3.2.5 2.4-1.8 1.8-3.6-3.6-3.3 3.4 3.4-3.3-3.6-3.6 1.8-1.8 2.4.5 3.2-3.2-.6-1.8 2.4-2.2z"/></g>
+      <!-- 17. Save -->
+      <g transform="translate(555, 14) scale(0.75)"><path d="M12.1 4.2c-.1 3.7-.1 7.4 0 11.1"/><path d="M7.6 11.2c1.5 1.6 3 3.1 4.5 4.4 1.5-1.4 3-2.9 4.4-4.4"/><path d="M4.8 18.8c4.8.3 9.7.3 14.5 0"/></g>
+      <!-- 18. Copy -->
+      <g transform="translate(589, 14) scale(0.75)"><path d="M8.8 8.6c3.7-.2 7.4-.2 10.9.1.2 3.7.2 7.4-.1 10.9-3.6.2-7.3.2-10.9-.1-.2-3.6-.2-7.2.1-10.9z"/><path d="M6.2 15.2c-.4-.1-1.3-.1-1.7-.2-.2-3.6-.2-7.3.1-10.8 3.6-.2 7.2-.2 10.7.1.1.5.1 1.2.1 1.7"/></g>
+      <!-- 19. Close -->
+      <g transform="translate(623, 14) scale(0.75)"><path d="M6.2 6.2c3.8 3.9 7.8 7.8 11.6 11.6"/><path d="M17.8 6.3c-3.9 3.8-7.8 7.8-11.6 11.5"/></g>
+      <!-- 20. Check -->
+      <g transform="translate(651, 14) scale(0.75)" stroke-width="2.1"><path d="M4.8 12.6c1.9 2 3.7 3.9 5.3 5.5 3-4.1 6.1-8.2 9.3-12.2"/></g>
+    </g>
+  </g>
+
+  <!-- Secondary Style Popover below toolbar -->
+  <g transform="translate(396, 680)" filter="url(#barShadow)">
+    <rect x="0" y="0" width="246" height="38" rx="10" fill="#fcfcfd" fill-opacity="0.95" stroke="#0f172a" stroke-opacity="0.11" stroke-width="1" />
+    <!-- Color swatches -->
+    <circle cx="22" cy="19" r="8.5" fill="#e03131" stroke="#ffffff" stroke-width="2" />
+    <circle cx="22" cy="19" r="10.5" fill="none" stroke="#a89cff" stroke-width="2" />
+    <circle cx="46" cy="19" r="8" fill="#9b8afb" stroke="#0f172a" stroke-opacity="0.15" stroke-width="1" />
+    <circle cx="70" cy="19" r="8" fill="#f08c00" stroke="#0f172a" stroke-opacity="0.15" stroke-width="1" />
+    <circle cx="94" cy="19" r="8" fill="#2f9e44" stroke="#0f172a" stroke-opacity="0.15" stroke-width="1" />
+    <circle cx="118" cy="19" r="8" fill="#1e1e1e" stroke="#0f172a" stroke-opacity="0.15" stroke-width="1" />
+    <circle cx="142" cy="19" r="8" fill="#ffffff" stroke="#0f172a" stroke-opacity="0.22" stroke-width="1" />
+    <line x1="162" y1="9" x2="162" y2="29" stroke="#0f172a" stroke-opacity="0.14" stroke-width="1" />
+    <!-- Stroke width dots -->
+    <circle cx="179" cy="19" r="2.5" fill="#1e293b" />
+    <rect x="193" y="7" width="24" height="24" rx="6" fill="#eeecff" />
+    <circle cx="205" cy="19" r="4" fill="#7c6ee6" />
+    <circle cx="231" cy="19" r="6" fill="#1e293b" />
+  </g>
+</svg>
