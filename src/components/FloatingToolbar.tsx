@@ -17,7 +17,7 @@ interface FloatingToolbarProps {
   translationActive: boolean;
   hasTranslation: boolean;
   activeTool: AnnotationTool | null;
-  stickySelected: boolean;
+  selectedElementKind: AnnotationTool | null;
   style: AnnotationStyle;
   nextStepNumber: number;
   onSelectTool: (tool: AnnotationTool) => void;
@@ -279,7 +279,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   translationActive,
   hasTranslation,
   activeTool,
-  stickySelected,
+  selectedElementKind,
   style,
   nextStepNumber,
   onSelectTool,
@@ -343,14 +343,17 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     left = Math.max(12, viewportWidth - effectiveWidth - 12);
   }
 
-  const isSticky = activeTool === "sticky" || (activeTool === "selection" && stickySelected);
+  const styleTargetTool =
+    activeTool === "selection" ? selectedElementKind : activeTool;
   const showStylePopover =
-    isSticky ||
-    (activeTool !== null && activeTool !== "selection" && activeTool !== "eraser");
-  const isHighlighter = activeTool === "highlighter";
-  const isText = activeTool === "text";
-  const isStep = activeTool === "step";
-  const isMosaic = activeTool === "mosaic";
+    styleTargetTool !== null &&
+    styleTargetTool !== "selection" &&
+    styleTargetTool !== "eraser";
+  const isHighlighter = styleTargetTool === "highlighter";
+  const isText = styleTargetTool === "text";
+  const isSticky = styleTargetTool === "sticky";
+  const isStep = styleTargetTool === "step";
+  const isMosaic = styleTargetTool === "mosaic";
   const colorPalette = isHighlighter ? HIGHLIGHTER_COLORS : STANDARD_COLORS;
 
   const mosaicPatternLabel = (id: MosaicPattern) => {
@@ -497,7 +500,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             </div>
           )}
 
-          {isStep && (
+          {activeTool === "step" && (
             <>
               <div className="toolbar-divider" />
               <span className="step-indicator">{t.nextStepLabel(nextStepNumber)}</span>

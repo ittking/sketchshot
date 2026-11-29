@@ -28,7 +28,7 @@ export interface SketchCanvasHandle {
   isDrawingLinearOrText: () => boolean;
   clearSelection: () => void;
   deleteSelected: () => boolean;
-  applyStickyStyle: (patch: { strokeColor?: string; backgroundColor?: string }) => void;
+  applySelectedElementStyle: (patch: Partial<AnnotationStyle>) => void;
 }
 
 interface SketchCanvasProps {
@@ -40,9 +40,9 @@ interface SketchCanvasProps {
   nextStepNumber: number;
   onStepPlaced: () => void;
   onStickyCreated?: () => void;
-  onStickySelectionChange?: (
-    selected: boolean,
-    colors?: { strokeColor?: string; backgroundColor?: string }
+  onElementSelectionChange?: (
+    kind: AnnotationTool | null,
+    stylePatch?: Partial<AnnotationStyle>
   ) => void;
 }
 
@@ -246,7 +246,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       nextStepNumber,
       onStepPlaced,
       onStickyCreated,
-      onStickySelectionChange,
+      onElementSelectionChange,
     },
     ref
   ) => {
@@ -258,11 +258,15 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
     const stickyStartRef = useRef<{ x: number; y: number } | null>(null);
     const [brushPos, setBrushPos] = useState<{ x: number; y: number } | null>(null);
     const shiftPressedRef = useRef<boolean>(false);
-    // Store sticky note aspect ratio & base font metrics outside Excalidraw's frozen objects
+    // Store sticky note, step badge, and mosaic metadata outside Excalidraw's frozen objects
     const stickyMetaRef = useRef<
       Map<string, { aspectRatio: number; baseWidth: number; baseFontSize: number }>
     >(new Map());
-    const lastStickySelIdRef = useRef<string | null>(null);
+    const stepIdsRef = useRef<Set<string>>(new Set());
+    const mosaicMetaRef = useRef<
+      Map<string, { pattern: MosaicPattern; blockSize: 8 | 14 | 22 }>
+    >(new Map());
+    const lastSelectionKeyRef = useRef<string>("");
     const resizeSyncRafRef = useRef<number | null>(null);
     const isSyncingStickyRef = useRef<boolean>(false);
 
@@ -452,34 +456,53 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
           });
           return true;
         },
-        applyStickyStyle: (patch) => {
+        applySelectedElementStyle: (patch) => {
           if (!api) return;
           const sceneEls = api.getSceneElements();
           const appState = api.getAppState();
           const selectedIds = Object.keys(appState.selectedElementIds || {}).filter(
             (id) => appState.selectedElementIds[id]
           );
+          if (selectedIds.length === 0) return;
 
-          // Resolve selected sticky container IDs (either rectangle itself or its bound text)
           const stickyIds = new Set<string>();
+          const stepIds = new Set<string>();
+          const directIds = new Set<string>();
+
           for (const id of selectedIds) {
             if (stickyMetaRef.current.has(id)) {
               stickyIds.add(id);
+            } else if (stepIdsRef.current.has(id)) {
+              stepIds.add(id);
             } else {
               const el = sceneEls.find((e) => e.id === id && !e.isDeleted) as any;
               if (el?.containerId && stickyMetaRef.current.has(el.containerId)) {
                 stickyIds.add(el.containerId);
+              } else if (el?.containerId && stepIdsRef.current.has(el.containerId)) {
+                stepIds.add(el.containerId);
+              } else {
+                directIds.add(id);
               }
             }
           }
 
+          const newFiles: Array<{
+            id: any;
+            dataURL: any;
+            mimeType: "image/png";
+            created: number;
+          }> = [];
           let changed = false;
+
           const nextElements = sceneEls.map((el: any) => {
             if (el.isDeleted) return el;
+
+            // 1. Sticky note card background
             if (stickyIds.has(el.id) && patch.backgroundColor) {
               changed = true;
               return { ...el, backgroundColor: patch.backgroundColor };
             }
+            // 2. Sticky note bound text color
             if (
               el.type === "text" &&
               el.containerId &&
@@ -489,26 +512,131 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
               changed = true;
               return { ...el, strokeColor: patch.strokeColor };
             }
+
+            // 3. Step badge circle color
+            if (stepIds.has(el.id) && patch.strokeColor) {
+              changed = true;
+              return {
+                ...el,
+                strokeColor: patch.strokeColor,
+                backgroundColor: patch.strokeColor,
+              };
+            }
+            // 4. Step badge bound number contrast color
+            if (
+              el.type === "text" &&
+              el.containerId &&
+              stepIds.has(el.containerId) &&
+              patch.strokeColor
+            ) {
+              const lower = patch.strokeColor.toLowerCase();
+              const contrast =
+                lower === "#ffffff" || lower === "#ffd43b" || lower === "#d0bfff"
+                  ? "#1e1e1e"
+                  : "#ffffff";
+              changed = true;
+              return { ...el, strokeColor: contrast };
+            }
+
+            // 5. Directly selected elements (shapes, arrows, lines, pen, highlighter, text, mosaic)
+            if (directIds.has(el.id)) {
+              // Mosaic image re-generation with new pattern or blockSize
+              if (
+                el.type === "image" &&
+                (patch.mosaicPattern !== undefined || patch.mosaicBlockSize !== undefined) &&
+                bgImage
+              ) {
+                const prevMeta = mosaicMetaRef.current.get(el.id) ?? {
+                  pattern: style.mosaicPattern,
+                  blockSize: style.mosaicBlockSize,
+                };
+                const nextPattern = patch.mosaicPattern ?? prevMeta.pattern;
+                const nextBlockSize = patch.mosaicBlockSize ?? prevMeta.blockSize;
+                const dataURL = generateMosaicDataUrl(
+                  bgImage,
+                  meta,
+                  selectionRect,
+                  {
+                    x: el.x,
+                    y: el.y,
+                    width: Math.max(4, el.width),
+                    height: Math.max(4, el.height),
+                  },
+                  nextBlockSize,
+                  nextPattern
+                );
+                if (dataURL) {
+                  const fileId = `mosaic-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` as any;
+                  newFiles.push({
+                    id: fileId,
+                    dataURL: dataURL as any,
+                    mimeType: "image/png",
+                    created: Date.now(),
+                  });
+                  mosaicMetaRef.current.set(el.id, {
+                    pattern: nextPattern,
+                    blockSize: nextBlockSize,
+                  });
+                  changed = true;
+                  return { ...el, fileId, status: "saved" };
+                }
+                return el;
+              }
+
+              // Standard vector / text / highlighter elements
+              const isHighlighterEl = el.type === "freedraw" && (el.opacity ?? 100) < 80;
+              let nextEl = el;
+              if (patch.strokeColor) {
+                nextEl = { ...nextEl, strokeColor: patch.strokeColor };
+                changed = true;
+              }
+              if (patch.strokeWidth !== undefined && el.type !== "text" && el.type !== "image") {
+                const targetWidth = isHighlighterEl
+                  ? patch.strokeWidth === 1
+                    ? 2
+                    : patch.strokeWidth === 2
+                      ? 4
+                      : 8
+                  : patch.strokeWidth;
+                nextEl = { ...nextEl, strokeWidth: targetWidth };
+                changed = true;
+              }
+              return nextEl;
+            }
+
             return el;
           });
 
-          api.updateScene({
-            elements: changed ? nextElements : undefined,
-            appState: patch.strokeColor
-              ? { currentItemStrokeColor: patch.strokeColor }
-              : undefined,
-            captureUpdate: changed
-              ? CaptureUpdateAction.IMMEDIATELY
-              : CaptureUpdateAction.NEVER,
-          });
+          if (newFiles.length > 0) {
+            api.addFiles(newFiles);
+          }
+
+          if (changed || patch.strokeColor) {
+            api.updateScene({
+              elements: changed ? nextElements : undefined,
+              appState: patch.strokeColor
+                ? { currentItemStrokeColor: patch.strokeColor }
+                : undefined,
+              captureUpdate: changed
+                ? CaptureUpdateAction.IMMEDIATELY
+                : CaptureUpdateAction.NEVER,
+            });
+          }
         },
       }),
-      [api]
+      [api, bgImage, meta, selectionRect, style.mosaicPattern, style.mosaicBlockSize]
     );
 
     // Sync active tool & hand-drawn style whenever toolbar state changes
     useEffect(() => {
       if (!api || !activeTool) return;
+
+      if (activeTool === "selection") {
+        if (api.getAppState().activeTool.type !== "selection") {
+          api.setActiveTool({ type: "selection", locked: false });
+        }
+        return;
+      }
 
       // Custom overlay tools (step / mosaic / sticky) handle their own pointer events
       if (activeTool === "step" || activeTool === "mosaic" || activeTool === "sticky") {
@@ -550,7 +678,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
 
       api.setActiveTool({
         type: excalidrawTool,
-        locked: excalidrawTool !== "selection",
+        locked: true,
       });
     }, [api, activeTool, style]);
 
@@ -627,6 +755,10 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
           },
         },
       ]);
+
+      if (created[0]) {
+        stepIdsRef.current.add(created[0].id);
+      }
 
       api.updateScene({
         elements: [...api.getSceneElements(), ...created],
@@ -707,6 +839,13 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
           status: "saved",
         } as any,
       ]);
+
+      if (created[0]) {
+        mosaicMetaRef.current.set(created[0].id, {
+          pattern: style.mosaicPattern,
+          blockSize: style.mosaicBlockSize,
+        });
+      }
 
       api.updateScene({
         elements: [...api.getSceneElements(), ...created],
@@ -862,39 +1001,90 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
           onChange={(elements, appState) => {
             if (isSyncingStickyRef.current || !api) return;
 
-            // Track whether a sticky note (or its bound text) is currently selected
-            if (onStickySelectionChange) {
+            // Track currently selected element kind & style for live secondary-toolbar editing
+            if (onElementSelectionChange) {
               const selectedIds = Object.keys(appState.selectedElementIds || {}).filter(
                 (id) => appState.selectedElementIds[id]
               );
-              let activeStickyId: string | null = null;
-              for (const id of selectedIds) {
-                if (stickyMetaRef.current.has(id)) {
-                  activeStickyId = id;
-                  break;
-                }
-                const el = elements.find((e) => e.id === id && !e.isDeleted) as any;
-                if (el?.containerId && stickyMetaRef.current.has(el.containerId)) {
-                  activeStickyId = el.containerId;
-                  break;
-                }
-              }
-              if (activeStickyId !== lastStickySelIdRef.current) {
-                lastStickySelIdRef.current = activeStickyId;
-                if (activeStickyId) {
-                  const rectEl = elements.find(
-                    (e) => e.id === activeStickyId && !e.isDeleted
-                  ) as any;
-                  const boundText = elements.find(
-                    (e: any) =>
-                      e.type === "text" && e.containerId === activeStickyId && !e.isDeleted
-                  ) as any;
-                  onStickySelectionChange(true, {
-                    backgroundColor: rectEl?.backgroundColor,
-                    strokeColor: boundText?.strokeColor,
-                  });
+              const primaryId = selectedIds[0] ?? "";
+              if (primaryId !== lastSelectionKeyRef.current) {
+                lastSelectionKeyRef.current = primaryId;
+                if (!primaryId) {
+                  onElementSelectionChange(null);
                 } else {
-                  onStickySelectionChange(false);
+                  const primaryEl = elements.find(
+                    (e) => e.id === primaryId && !e.isDeleted
+                  ) as any;
+
+                  if (!primaryEl) {
+                    onElementSelectionChange(null);
+                  } else if (
+                    stickyMetaRef.current.has(primaryEl.id) ||
+                    (primaryEl.containerId && stickyMetaRef.current.has(primaryEl.containerId))
+                  ) {
+                    const stickyId = stickyMetaRef.current.has(primaryEl.id)
+                      ? primaryEl.id
+                      : primaryEl.containerId;
+                    const rectEl = elements.find(
+                      (e) => e.id === stickyId && !e.isDeleted
+                    ) as any;
+                    const boundText = elements.find(
+                      (e: any) =>
+                        e.type === "text" && e.containerId === stickyId && !e.isDeleted
+                    ) as any;
+                    onElementSelectionChange("sticky", {
+                      backgroundColor: rectEl?.backgroundColor,
+                      strokeColor: boundText?.strokeColor,
+                    });
+                  } else if (
+                    stepIdsRef.current.has(primaryEl.id) ||
+                    (primaryEl.containerId && stepIdsRef.current.has(primaryEl.containerId))
+                  ) {
+                    const stepId = stepIdsRef.current.has(primaryEl.id)
+                      ? primaryEl.id
+                      : primaryEl.containerId;
+                    const badgeEl = elements.find(
+                      (e) => e.id === stepId && !e.isDeleted
+                    ) as any;
+                    onElementSelectionChange("step", {
+                      strokeColor: badgeEl?.backgroundColor || badgeEl?.strokeColor,
+                    });
+                  } else if (primaryEl.type === "image") {
+                    const mMeta = mosaicMetaRef.current.get(primaryEl.id);
+                    onElementSelectionChange("mosaic", {
+                      mosaicPattern: mMeta?.pattern,
+                      mosaicBlockSize: mMeta?.blockSize,
+                    });
+                  } else if (
+                    primaryEl.type === "freedraw" &&
+                    (primaryEl.opacity ?? 100) < 80
+                  ) {
+                    const normalizedWidth: 1 | 2 | 4 =
+                      primaryEl.strokeWidth <= 2 ? 1 : primaryEl.strokeWidth <= 4 ? 2 : 4;
+                    onElementSelectionChange("highlighter", {
+                      strokeColor: primaryEl.strokeColor,
+                      strokeWidth: normalizedWidth,
+                    });
+                  } else if (primaryEl.type === "text") {
+                    onElementSelectionChange("text", {
+                      strokeColor: primaryEl.strokeColor,
+                    });
+                  } else if (
+                    primaryEl.type === "rectangle" ||
+                    primaryEl.type === "ellipse" ||
+                    primaryEl.type === "arrow" ||
+                    primaryEl.type === "line" ||
+                    primaryEl.type === "freedraw"
+                  ) {
+                    const normalizedWidth: 1 | 2 | 4 =
+                      primaryEl.strokeWidth <= 1 ? 1 : primaryEl.strokeWidth <= 2 ? 2 : 4;
+                    onElementSelectionChange(primaryEl.type as AnnotationTool, {
+                      strokeColor: primaryEl.strokeColor,
+                      strokeWidth: normalizedWidth,
+                    });
+                  } else {
+                    onElementSelectionChange(null);
+                  }
                 }
               }
             }

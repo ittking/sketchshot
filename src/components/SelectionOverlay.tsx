@@ -104,7 +104,9 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     bg: "#e5dbff",
     stroke: "#1e1e1e",
   });
-  const [stickySelected, setStickySelected] = useState(false);
+  const [selectedElementKind, setSelectedElementKind] = useState<AnnotationTool | null>(
+    null
+  );
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
   const currentHexRef = useRef<string>("#000000");
 
@@ -129,7 +131,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     setBusy(false);
     setErrorMsg(null);
     setActiveTool(null);
-    setStickySelected(false);
+    setSelectedElementKind(null);
     setNextStepNumber(1);
     setTranslating(false);
     setTranslatedBlocks([]);
@@ -192,17 +194,17 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
 
   const handleChangeStyle = useCallback(
     (patch: Partial<AnnotationStyle>) => {
-      const isStickyContext =
-        activeTool === "sticky" || (activeTool === "selection" && stickySelected);
+      const targetKind =
+        activeTool === "selection" ? selectedElementKind : activeTool;
       setStyle((prev) => {
         const next = { ...prev, ...patch };
-        if (isStickyContext) {
+        if (targetKind === "sticky") {
           setLastStickyTheme((prevTheme) => ({
             bg: patch.backgroundColor ?? prevTheme.bg,
             stroke: patch.strokeColor ?? prevTheme.stroke,
           }));
         } else if (patch.strokeColor) {
-          if (activeTool === "highlighter") {
+          if (targetKind === "highlighter") {
             setLastHighlighterColor(patch.strokeColor);
           } else {
             setLastStandardColor(patch.strokeColor);
@@ -210,29 +212,34 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
         }
         return next;
       });
-      if (isStickyContext && (patch.strokeColor || patch.backgroundColor)) {
-        sketchRef.current?.applyStickyStyle({
+      if (activeTool === "selection" && selectedElementKind !== null) {
+        sketchRef.current?.applySelectedElementStyle(patch);
+      } else if (activeTool === "sticky" && (patch.strokeColor || patch.backgroundColor)) {
+        sketchRef.current?.applySelectedElementStyle({
           strokeColor: patch.strokeColor,
           backgroundColor: patch.backgroundColor,
         });
       }
     },
-    [activeTool, stickySelected]
+    [activeTool, selectedElementKind]
   );
 
   const handleStickyCreated = useCallback(() => {
     setActiveTool("selection");
-    setStickySelected(true);
+    setSelectedElementKind("sticky");
   }, []);
 
-  const handleStickySelectionChange = useCallback(
-    (selected: boolean, colors?: { strokeColor?: string; backgroundColor?: string }) => {
-      setStickySelected(selected);
-      if (selected && colors) {
+  const handleElementSelectionChange = useCallback(
+    (kind: AnnotationTool | null, stylePatch?: Partial<AnnotationStyle>) => {
+      setSelectedElementKind(kind);
+      if (kind && stylePatch) {
         setStyle((prev) => ({
           ...prev,
-          backgroundColor: colors.backgroundColor || prev.backgroundColor,
-          strokeColor: colors.strokeColor || lastStickyTheme.stroke,
+          strokeColor: stylePatch.strokeColor ?? (kind === "sticky" ? lastStickyTheme.stroke : prev.strokeColor),
+          backgroundColor: stylePatch.backgroundColor ?? prev.backgroundColor,
+          strokeWidth: stylePatch.strokeWidth ?? prev.strokeWidth,
+          mosaicPattern: stylePatch.mosaicPattern ?? prev.mosaicPattern,
+          mosaicBlockSize: stylePatch.mosaicBlockSize ?? prev.mosaicBlockSize,
         }));
       }
     },
@@ -661,7 +668,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
               nextStepNumber={nextStepNumber}
               onStepPlaced={() => setNextStepNumber((n) => n + 1)}
               onStickyCreated={handleStickyCreated}
-              onStickySelectionChange={handleStickySelectionChange}
+              onElementSelectionChange={handleElementSelectionChange}
             />
 
             <div
@@ -691,7 +698,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
               translationActive={showTranslation && translatedBlocks.length > 0}
               hasTranslation={translatedBlocks.length > 0}
               activeTool={activeTool}
-              stickySelected={stickySelected}
+              selectedElementKind={selectedElementKind}
               style={style}
               nextStepNumber={nextStepNumber}
               onSelectTool={handleSelectTool}
