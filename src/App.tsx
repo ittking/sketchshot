@@ -47,8 +47,9 @@ function getWindowParams(): {
   };
 }
 
-function useAppLanguage(): string {
+function useAppPrefs(): { language: string; translationEnabled: boolean } {
   const [language, setLanguage] = useState<string>("en");
+  const [translationEnabled, setTranslationEnabled] = useState<boolean>(true);
 
   useEffect(() => {
     let active = true;
@@ -56,15 +57,21 @@ function useAppLanguage(): string {
 
     getSettings()
       .then((s) => {
-        if (active && s?.language) {
-          setLanguage(s.language);
+        if (active && s) {
+          if (s.language) setLanguage(s.language);
+          if (typeof s.translationEnabled === "boolean") {
+            setTranslationEnabled(s.translationEnabled);
+          }
         }
       })
       .catch(() => {});
 
     onSettingsChanged((next) => {
-      if (active && next?.language) {
-        setLanguage(next.language);
+      if (active && next) {
+        if (next.language) setLanguage(next.language);
+        if (typeof next.translationEnabled === "boolean") {
+          setTranslationEnabled(next.translationEnabled);
+        }
       }
     }).then((fn) => {
       if (active) {
@@ -80,15 +87,17 @@ function useAppLanguage(): string {
     };
   }, []);
 
-  return language;
+  return { language, translationEnabled };
 }
 
 function CaptureApp({
   screenIndex,
   language,
+  translationEnabled,
 }: {
   screenIndex: number;
   language: string;
+  translationEnabled: boolean;
 }) {
   const [meta, setMeta] = useState<CaptureMeta | null>(null);
   const [readySrc, setReadySrc] = useState<string | null>(null);
@@ -232,6 +241,7 @@ function CaptureApp({
       meta={meta}
       imageSrc={readySrc}
       language={language}
+      translationEnabled={translationEnabled}
       isActive={isActive}
       onRequestActivate={handleRequestActivate}
       onSelectionLockChange={handleSelectionLockChange}
@@ -245,7 +255,7 @@ function CaptureApp({
 
 function App() {
   const params = useMemo(() => getWindowParams(), []);
-  const language = useAppLanguage();
+  const { language, translationEnabled } = useAppPrefs();
 
   if (params.isSettings) {
     return <SettingsWindow />;
@@ -262,7 +272,13 @@ function App() {
     );
   }
 
-  return <CaptureApp screenIndex={params.screenIndex} language={language} />;
+  return (
+    <CaptureApp
+      screenIndex={params.screenIndex}
+      language={language}
+      translationEnabled={translationEnabled}
+    />
+  );
 }
 
 export default App;

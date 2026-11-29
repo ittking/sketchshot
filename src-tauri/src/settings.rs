@@ -13,20 +13,18 @@ pub struct AppSettings {
     pub language: String,
     #[serde(default = "default_shortcut")]
     pub capture_shortcut: String,
+    #[serde(default = "default_translation_enabled")]
+    pub translation_enabled: bool,
     #[serde(default = "default_target_language")]
     pub target_language: String,
-    #[serde(default = "default_translation_provider")]
-    pub translation_provider: String,
-    #[serde(default = "default_ai_base_url")]
-    pub ai_base_url: String,
-    #[serde(default)]
-    pub ai_api_key: String,
-    #[serde(default = "default_ai_model")]
-    pub ai_model: String,
     #[serde(default)]
     pub launch_at_login: bool,
     #[serde(default = "default_auto_check_updates")]
     pub auto_check_updates: bool,
+}
+
+fn default_translation_enabled() -> bool {
+    true
 }
 
 fn default_auto_check_updates() -> bool {
@@ -45,28 +43,13 @@ fn default_target_language() -> String {
     "zh-CN".to_string()
 }
 
-fn default_translation_provider() -> String {
-    "builtin".to_string()
-}
-
-fn default_ai_base_url() -> String {
-    "https://api.openai.com/v1".to_string()
-}
-
-fn default_ai_model() -> String {
-    "gpt-4o-mini".to_string()
-}
-
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             language: default_language(),
             capture_shortcut: default_shortcut(),
+            translation_enabled: default_translation_enabled(),
             target_language: default_target_language(),
-            translation_provider: default_translation_provider(),
-            ai_base_url: default_ai_base_url(),
-            ai_api_key: String::new(),
-            ai_model: default_ai_model(),
             launch_at_login: false,
             auto_check_updates: default_auto_check_updates(),
         }

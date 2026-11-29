@@ -19,6 +19,7 @@ interface SelectionOverlayProps {
   meta: CaptureMeta;
   imageSrc: string;
   language: string;
+  translationEnabled: boolean;
   isActive: boolean;
   onRequestActivate: () => void;
   onSelectionLockChange: (locked: boolean) => void;
@@ -78,6 +79,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   meta,
   imageSrc,
   language,
+  translationEnabled,
   isActive,
   onRequestActivate,
   onSelectionLockChange,
@@ -693,6 +695,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
               viewportWidth={vw}
               viewportHeight={vh}
               language={language}
+              translationEnabled={translationEnabled}
               busy={busy}
               translating={translating}
               translationActive={showTranslation && translatedBlocks.length > 0}

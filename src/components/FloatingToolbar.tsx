@@ -12,6 +12,7 @@ interface FloatingToolbarProps {
   viewportWidth: number;
   viewportHeight: number;
   language: string;
+  translationEnabled: boolean;
   busy: boolean;
   translating: boolean;
   translationActive: boolean;
@@ -274,6 +275,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   viewportWidth,
   viewportHeight,
   language,
+  translationEnabled,
   busy,
   translating,
   translationActive,
@@ -592,17 +594,19 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         <div className="toolbar-divider" />
 
         <div className="toolbar-group">
-          <button
-            type="button"
-            className={`toolbar-btn ${
-              translationActive ? "toolbar-btn--active" : ""
-            } ${translating ? "toolbar-btn--loading" : ""}`}
-            title={hasTranslation ? t.toolToggleTranslation : t.toolTranslate}
-            disabled={busy || translating}
-            onClick={() => runAction(onTranslate)}
-          >
-            <SketchTranslateIcon />
-          </button>
+          {translationEnabled && (
+            <button
+              type="button"
+              className={`toolbar-btn ${
+                translationActive ? "toolbar-btn--active" : ""
+              } ${translating ? "toolbar-btn--loading" : ""}`}
+              title={hasTranslation ? t.toolToggleTranslation : t.toolTranslate}
+              disabled={busy || translating}
+              onClick={() => runAction(onTranslate)}
+            >
+              <SketchTranslateIcon />
+            </button>
+          )}
           <button
             type="button"
             className="toolbar-btn"

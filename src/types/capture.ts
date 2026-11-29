@@ -53,11 +53,8 @@ export interface AnnotationStyle {
 export interface AppSettings {
   language: string;
   captureShortcut: string;
+  translationEnabled: boolean;
   targetLanguage: string;
-  translationProvider: "builtin" | "custom_ai" | string;
-  aiBaseUrl: string;
-  aiApiKey: string;
-  aiModel: string;
   launchAtLogin: boolean;
   autoCheckUpdates: boolean;
 }

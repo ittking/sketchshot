@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ArrowDownToLine,
   Check,
-  Eye,
-  EyeOff,
   Globe,
   Keyboard,
   Languages,
@@ -95,16 +93,12 @@ export const SettingsWindow: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>({
     language: "en",
     captureShortcut: DEFAULT_SHORTCUT,
+    translationEnabled: true,
     targetLanguage: "zh-CN",
-    translationProvider: "builtin",
-    aiBaseUrl: "https://api.openai.com/v1",
-    aiApiKey: "",
-    aiModel: "gpt-4o-mini",
     launchAtLogin: false,
     autoCheckUpdates: true,
   });
   const [recording, setRecording] = useState(false);
-  const [showKey, setShowKey] = useState(false);
   const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -581,153 +575,77 @@ export const SettingsWindow: React.FC = () => {
               <div className="mac-section-header">{t.groupOutput}</div>
               <div className="mac-group">
                 <div className="mac-row">
-                  <span className="mac-row-label">{t.labelTargetLang}</span>
-                  <select
-                    className="mac-select"
-                    value={settings.targetLanguage}
-                    onChange={(e) =>
+                  <div>
+                    <div className="mac-row-label">{t.labelEnableTranslation}</div>
+                    <div className="mac-row-sub">{t.enableTranslationDesc}</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.translationEnabled}
+                    className={`mac-switch ${
+                      settings.translationEnabled ? "mac-switch--on" : ""
+                    }`}
+                    onClick={() =>
                       void persistSettings(
-                        { ...settings, targetLanguage: e.target.value },
+                        { ...settings, translationEnabled: !settings.translationEnabled },
                         false
                       )
                     }
                   >
-                    {TARGET_LANGUAGES.map((lang) => (
-                      <option key={lang.code} value={lang.code}>
-                        {lang.label}
-                      </option>
-                    ))}
-                  </select>
+                    <span className="mac-switch-thumb" />
+                  </button>
                 </div>
-              </div>
-            </div>
 
-            <div className="mac-section">
-              <div className="mac-section-header">{t.groupEngine}</div>
-              <div className="mac-group">
-                <button
-                  type="button"
-                  className="mac-radio-row"
-                  onClick={() =>
-                    void persistSettings(
-                      { ...settings, translationProvider: "builtin" },
-                      false
-                    )
-                  }
-                >
-                  <span
-                    className={`mac-radio-dot ${
-                      settings.translationProvider !== "custom_ai"
-                        ? "mac-radio-dot--checked"
-                        : ""
-                    }`}
-                  />
-                  <div className="mac-radio-text">
-                    <div className="mac-row-label">{t.providerBuiltinTitle}</div>
-                    <div className="mac-row-sub">{t.providerBuiltinDesc}</div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  className="mac-radio-row"
-                  onClick={() =>
-                    void persistSettings(
-                      { ...settings, translationProvider: "custom_ai" },
-                      false
-                    )
-                  }
-                >
-                  <span
-                    className={`mac-radio-dot ${
-                      settings.translationProvider === "custom_ai"
-                        ? "mac-radio-dot--checked"
-                        : ""
-                    }`}
-                  />
-                  <div className="mac-radio-text">
-                    <div className="mac-row-label">{t.providerAiTitle}</div>
-                    <div className="mac-row-sub">{t.providerAiDesc}</div>
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            {settings.translationProvider === "custom_ai" && (
-              <div className="mac-section">
-                <div className="mac-section-header">{t.groupAiConfig}</div>
-                <div className="mac-group">
-                  <label className="mac-inline-field">
-                    <span className="mac-inline-label">{t.labelBaseUrl}</span>
-                    <input
-                      type="text"
-                      value={settings.aiBaseUrl}
-                      placeholder="https://api.openai.com/v1"
+                {settings.translationEnabled && (
+                  <div className="mac-row">
+                    <span className="mac-row-label">{t.labelTargetLang}</span>
+                    <select
+                      className="mac-select"
+                      value={settings.targetLanguage}
                       onChange={(e) =>
-                        setSettings((prev) => ({ ...prev, aiBaseUrl: e.target.value }))
+                        void persistSettings(
+                          { ...settings, targetLanguage: e.target.value },
+                          false
+                        )
                       }
-                      onBlur={() => void persistSettings(settings, false)}
-                    />
-                  </label>
-                  <label className="mac-inline-field">
-                    <span className="mac-inline-label">{t.labelApiKey}</span>
-                    <div className="mac-inline-password">
-                      <input
-                        type={showKey ? "text" : "password"}
-                        value={settings.aiApiKey}
-                        placeholder="sk-..."
-                        onChange={(e) =>
-                          setSettings((prev) => ({ ...prev, aiApiKey: e.target.value }))
-                        }
-                        onBlur={() => void persistSettings(settings, false)}
-                      />
-                      <button
-                        type="button"
-                        className="mac-eye-btn"
-                        onClick={() => setShowKey((s) => !s)}
-                      >
-                        {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
-                      </button>
-                    </div>
-                  </label>
-                  <label className="mac-inline-field">
-                    <span className="mac-inline-label">{t.labelModel}</span>
-                    <input
-                      type="text"
-                      value={settings.aiModel}
-                      placeholder="gpt-4o-mini"
-                      onChange={(e) =>
-                        setSettings((prev) => ({ ...prev, aiModel: e.target.value }))
-                      }
-                      onBlur={() => void persistSettings(settings, false)}
-                    />
-                  </label>
-                </div>
-              </div>
-            )}
-
-            <div className="mac-test-bar">
-              <div className="mac-status-slot">
-                {status && (
-                  <span
-                    className={`mac-status ${
-                      status.kind === "ok" ? "mac-status--ok" : "mac-status--err"
-                    }`}
-                  >
-                    {status.kind === "ok" && <Check size={13} />}
-                    <span>{status.text}</span>
-                  </span>
+                    >
+                      {TARGET_LANGUAGES.map((lang) => (
+                        <option key={lang.code} value={lang.code}>
+                          {lang.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 )}
               </div>
-              <button
-                type="button"
-                className="mac-action-btn"
-                disabled={testing}
-                onClick={() => void handleTest()}
-              >
-                {testing ? t.btnTesting : t.btnTestConnection}
-              </button>
+              <p className="mac-section-foot">{t.ocrPlatformNote}</p>
             </div>
+
+            {settings.translationEnabled && (
+              <div className="mac-test-bar">
+                <div className="mac-status-slot">
+                  {status && (
+                    <span
+                      className={`mac-status ${
+                        status.kind === "ok" ? "mac-status--ok" : "mac-status--err"
+                      }`}
+                    >
+                      {status.kind === "ok" && <Check size={13} />}
+                      <span>{status.text}</span>
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="mac-action-btn"
+                  disabled={testing}
+                  onClick={() => void handleTest()}
+                >
+                  {testing ? t.btnTesting : t.btnTestConnection}
+                </button>
+              </div>
+            )}
           </div>
         )}
 

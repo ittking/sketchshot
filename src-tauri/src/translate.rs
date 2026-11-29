@@ -2,7 +2,7 @@ use crate::ocr::OcrBlock;
 use crate::settings::AppSettings;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -220,114 +220,6 @@ fn translate_blocks_builtin(
     Ok(output)
 }
 
-fn extract_json_string_array(raw: &str) -> Option<Vec<String>> {
-    let trimmed = raw.trim();
-    let cleaned = trimmed
-        .strip_prefix("```json")
-        .or_else(|| trimmed.strip_prefix("```"))
-        .unwrap_or(trimmed)
-        .strip_suffix("```")
-        .unwrap_or(trimmed)
-        .trim();
-
-    if let Ok(arr) = serde_json::from_str::<Vec<String>>(cleaned) {
-        return Some(arr);
-    }
-
-    // Try extracting the outermost [...] slice
-    let start = cleaned.find('[')?;
-    let end = cleaned.rfind(']')?;
-    if end > start {
-        serde_json::from_str::<Vec<String>>(&cleaned[start..=end]).ok()
-    } else {
-        None
-    }
-}
-
-fn translate_blocks_custom_ai(
-    blocks: &[OcrBlock],
-    settings: &AppSettings,
-) -> Result<Vec<String>, String> {
-    if blocks.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let base = settings.ai_base_url.trim().trim_end_matches('/');
-    if base.is_empty() {
-        return Err("AI Base URL is empty. Please configure it in Preferences.".to_string());
-    }
-    let model = settings.ai_model.trim();
-    if model.is_empty() {
-        return Err("AI Model is empty. Please configure it in Preferences.".to_string());
-    }
-
-    let endpoint = if base.ends_with("/chat/completions") {
-        base.to_string()
-    } else {
-        format!("{base}/chat/completions")
-    };
-
-    let texts: Vec<&str> = blocks.iter().map(|b| b.text.as_str()).collect();
-    let input_json = serde_json::to_string(&texts)
-        .map_err(|e| format!("Failed to serialize OCR texts: {e}"))?;
-
-    let system_prompt = format!(
-        "You are a precise UI/screenshot translator. Translate every string in the provided JSON array into {}. Return ONLY a valid JSON array of strings with the exact same length and order. Keep translations concise so they fit cleanly into the original UI bounding boxes. Do not add markdown fences or explanations.",
-        settings.target_language
-    );
-
-    let payload = json!({
-        "model": model,
-        "temperature": 0.1,
-        "messages": [
-            { "role": "system", "content": system_prompt },
-            { "role": "user", "content": input_json }
-        ]
-    });
-
-    let client = shared_http_client()?;
-    let mut req = client
-        .post(&endpoint)
-        .timeout(Duration::from_secs(25))
-        .json(&payload);
-    let api_key = settings.ai_api_key.trim();
-    if !api_key.is_empty() {
-        req = req.bearer_auth(api_key);
-    }
-
-    let resp = req
-        .send()
-        .map_err(|e| format!("Custom AI translation request failed: {e}"))?;
-
-    if !resp.status().is_success() {
-        let status = resp.status();
-        let err_text = resp.text().unwrap_or_default();
-        return Err(format!("Custom AI HTTP {status}: {err_text}"));
-    }
-
-    let body: Value = resp
-        .json()
-        .map_err(|e| format!("Failed to parse AI response JSON: {e}"))?;
-
-    let content = body
-        .pointer("/choices/0/message/content")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| "AI response missing choices[0].message.content".to_string())?;
-
-    let arr = extract_json_string_array(content)
-        .ok_or_else(|| "AI did not return a valid JSON string array".to_string())?;
-
-    if arr.len() != blocks.len() {
-        return Err(format!(
-            "AI returned {} translations for {} text blocks",
-            arr.len(),
-            blocks.len()
-        ));
-    }
-
-    Ok(arr)
-}
-
 pub fn translate_ocr_blocks(
     blocks: Vec<OcrBlock>,
     settings: &AppSettings,
@@ -336,11 +228,7 @@ pub fn translate_ocr_blocks(
         return Ok(Vec::new());
     }
 
-    let translated_texts = if settings.translation_provider == "custom_ai" {
-        translate_blocks_custom_ai(&blocks, settings)?
-    } else {
-        translate_blocks_builtin(&blocks, &settings.target_language)?
-    };
+    let translated_texts = translate_blocks_builtin(&blocks, &settings.target_language)?;
 
     Ok(blocks
         .into_iter()

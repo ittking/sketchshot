@@ -71,6 +71,8 @@ export interface Messages {
   shortcutClickToRecord: string;
   shortcutResetDefault: string;
   sectionTranslation: string;
+  labelEnableTranslation: string;
+  enableTranslationDesc: string;
   labelTargetLang: string;
   targetLangDesc: string;
   labelProvider: string;
@@ -183,6 +185,8 @@ const en: Messages = {
   shortcutClickToRecord: "Click to record",
   shortcutResetDefault: "Reset Default",
   sectionTranslation: "Screenshot Translation",
+  labelEnableTranslation: "Enable Screenshot Translation",
+  enableTranslationDesc: "Show the in-place OCR translation button on the capture toolbar.",
   labelTargetLang: "Default Target Language",
   targetLangDesc: "Detected text in screenshots will be translated into this language.",
   labelProvider: "Translation Engine",
@@ -295,6 +299,8 @@ const zhCN: Messages = {
   shortcutClickToRecord: "点击录制",
   shortcutResetDefault: "恢复默认",
   sectionTranslation: "截图翻译",
+  labelEnableTranslation: "启用截图翻译",
+  enableTranslationDesc: "关闭后将隐藏截图工具栏中的翻译按钮。",
   labelTargetLang: "默认目标语言",
   targetLangDesc: "识别到截图中的文字后，将默认翻译为该目标语言并覆盖原位。",
   labelProvider: "翻译引擎",
