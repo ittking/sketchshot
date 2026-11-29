@@ -159,6 +159,10 @@ export async function getPendingUpdate(): Promise<UpdateInfo | null> {
   return invoke<UpdateInfo | null>("get_pending_update");
 }
 
+export async function isUpdateDownloading(): Promise<boolean> {
+  return invoke<boolean>("is_update_downloading");
+}
+
 export async function checkForUpdate(): Promise<UpdateInfo> {
   return invoke<UpdateInfo>("check_for_update");
 }

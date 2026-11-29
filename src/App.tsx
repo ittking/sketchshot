@@ -117,13 +117,24 @@ function CaptureApp({
       setMeta(nextMeta);
       setIsActive(nextMeta.isActive);
       if (shouldReveal) {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
+        const isWindows = navigator.userAgent.includes("Windows");
+        if (isWindows) {
+          // Hidden WebView2 windows on Windows suspend requestAnimationFrame;
+          // use setTimeout(0) so reveal is never stalled.
+          window.setTimeout(() => {
             if (active) {
               void notifyOverlayReady(nextMeta.screenIndex, nextMeta.seq);
             }
+          }, 0);
+        } else {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              if (active) {
+                void notifyOverlayReady(nextMeta.screenIndex, nextMeta.seq);
+              }
+            });
           });
-        });
+        }
       }
     };
 

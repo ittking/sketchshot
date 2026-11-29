@@ -18,6 +18,7 @@ use settings::{
     SettingsState, DEFAULT_SHORTCUT,
 };
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{
@@ -53,7 +54,17 @@ pub struct UpdateProgress {
 }
 
 #[derive(Default)]
-struct UpdateState(Mutex<Option<UpdateInfo>>);
+struct UpdateState {
+    pending: Mutex<Option<UpdateInfo>>,
+    is_downloading: AtomicBool,
+}
+
+struct DownloadGuard<'a>(&'a AtomicBool);
+impl Drop for DownloadGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
 
 struct PinStore {
     next_id: u64,
@@ -470,13 +481,63 @@ pub fn trigger_capture(app: &AppHandle) -> Result<Vec<CaptureMeta>, String> {
     #[cfg(target_os = "macos")]
     start_macos_capture_tracker(app.clone());
 
+    // On Windows/Linux, add a 300ms safety fallback so a throttled hidden WebView2
+    // can never leave the overlay stuck invisible.
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let Some(first) = metas.first() {
+            let expected_seq = first.seq;
+            let app_handle = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                let fallback_batch: Option<(Vec<usize>, usize)> = {
+                    let state = app_handle.state::<CaptureState>();
+                    let Ok(mut data) = state.0.lock() else {
+                        return;
+                    };
+                    if !data.is_capturing || data.seq != expected_seq || data.revealed {
+                        None
+                    } else {
+                        data.revealed = true;
+                        let indices = data.captures.iter().map(|c| c.meta.screen_index).collect();
+                        Some((indices, data.active_screen))
+                    }
+                };
+                if let Some((screen_indices, active_screen)) = fallback_batch {
+                    reveal_overlays(&app_handle, screen_indices, active_screen);
+                }
+            });
+        }
+    }
+
     Ok(metas)
 }
 
+fn reveal_overlays(app: &AppHandle, screen_indices: Vec<usize>, active_screen: usize) {
+    #[cfg(target_os = "macos")]
+    {
+        present_all_macos_overlays_atomically(app, screen_indices, active_screen);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        for idx in screen_indices {
+            let label = overlay_label(idx);
+            if let Some(window) = app.get_webview_window(&label) {
+                let _ = window.set_always_on_top(true);
+                let _ = window.show();
+                if idx == active_screen {
+                    let _ = window.set_focus();
+                }
+            }
+        }
+    }
+}
+
 #[tauri::command]
-fn overlay_ready(
+async fn overlay_ready(
     app: AppHandle,
-    state: tauri::State<CaptureState>,
+    state: tauri::State<'_, CaptureState>,
     screen_index: usize,
     seq: u64,
 ) -> Result<(), String> {
@@ -498,27 +559,8 @@ fn overlay_ready(
         }
     };
 
-    let Some((screen_indices, active_screen)) = reveal_batch else {
-        return Ok(());
-    };
-
-    #[cfg(target_os = "macos")]
-    {
-        present_all_macos_overlays_atomically(&app, screen_indices, active_screen);
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    {
-        for idx in screen_indices {
-            let label = overlay_label(idx);
-            if let Some(window) = app.get_webview_window(&label) {
-                let _ = window.set_always_on_top(true);
-                window.show().map_err(|e| e.to_string())?;
-                if idx == active_screen {
-                    let _ = window.set_focus();
-                }
-            }
-        }
+    if let Some((screen_indices, active_screen)) = reveal_batch {
+        reveal_overlays(&app, screen_indices, active_screen);
     }
 
     Ok(())
@@ -905,7 +947,12 @@ fn get_app_version(app: AppHandle) -> String {
 
 #[tauri::command]
 fn get_pending_update(state: tauri::State<UpdateState>) -> Option<UpdateInfo> {
-    state.0.lock().ok().and_then(|g| g.clone())
+    state.pending.lock().ok().and_then(|g| g.clone())
+}
+
+#[tauri::command]
+fn is_update_downloading(state: tauri::State<UpdateState>) -> bool {
+    state.is_downloading.load(Ordering::SeqCst)
 }
 
 #[tauri::command]
@@ -913,6 +960,15 @@ async fn check_for_update(
     app: AppHandle,
     state: tauri::State<'_, UpdateState>,
 ) -> Result<UpdateInfo, String> {
+    // If a download is already in progress, return cached pending update without re-checking
+    if state.is_downloading.load(Ordering::SeqCst) {
+        if let Ok(guard) = state.pending.lock() {
+            if let Some(info) = guard.clone() {
+                return Ok(info);
+            }
+        }
+    }
+
     let current_version = app.package_info().version.to_string();
     let updater = app
         .updater()
@@ -939,7 +995,7 @@ async fn check_for_update(
         },
     };
 
-    if let Ok(mut guard) = state.0.lock() {
+    if let Ok(mut guard) = state.pending.lock() {
         *guard = if info.available {
             Some(info.clone())
         } else {
@@ -951,7 +1007,16 @@ async fn check_for_update(
 }
 
 #[tauri::command]
-async fn install_update(app: AppHandle) -> Result<(), String> {
+async fn install_update(
+    app: AppHandle,
+    state: tauri::State<'_, UpdateState>,
+) -> Result<(), String> {
+    // Atomic single-flight guard: if an update is already downloading, do NOT start a duplicate download
+    if state.is_downloading.swap(true, Ordering::SeqCst) {
+        return Ok(());
+    }
+    let _guard = DownloadGuard(&state.is_downloading);
+
     let updater = app
         .updater()
         .map_err(|e| format!("Failed to initialize updater: {e}"))?;
@@ -1275,7 +1340,7 @@ pub fn run() {
                                 notes: update.body,
                                 pub_date: update.date.map(|d| d.to_string()),
                             };
-                            if let Ok(mut guard) = app_handle.state::<UpdateState>().0.lock() {
+                            if let Ok(mut guard) = app_handle.state::<UpdateState>().pending.lock() {
                                 *guard = Some(info.clone());
                             }
                             let _ = open_settings_window_internal(&app_handle, false);
@@ -1306,6 +1371,7 @@ pub fn run() {
             open_settings,
             get_app_version,
             get_pending_update,
+            is_update_downloading,
             check_for_update,
             install_update,
             get_settings,

@@ -17,6 +17,7 @@ import {
   getPendingUpdate,
   getSettings,
   installUpdate,
+  isUpdateDownloading,
   onTriggerUpdateCheck,
   onUpdateAvailable,
   onUpdateDownloadFinished,
@@ -153,6 +154,14 @@ export const SettingsWindow: React.FC = () => {
       .then((pending) => {
         if (pending?.available) {
           setUpdateInfo(pending);
+          setTab("general");
+        }
+      })
+      .catch(() => {});
+    isUpdateDownloading()
+      .then((downloading) => {
+        if (downloading) {
+          setInstallingUpdate(true);
           setTab("general");
         }
       })
