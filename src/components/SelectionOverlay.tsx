@@ -173,6 +173,22 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     null
   );
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
+  const pendingCursorRef = useRef<{ x: number; y: number } | null>(null);
+  const cursorRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (cursorRafRef.current !== null) {
+        cancelAnimationFrame(cursorRafRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!errorMsg) return;
+    const timer = window.setTimeout(() => setErrorMsg(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [errorMsg]);
   const currentHexRef = useRef<string>("#000000");
 
   const bgImageRef = useRef<HTMLImageElement>(null);
@@ -585,7 +601,18 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     if (!isActive) {
       onRequestActivate();
     }
-    setCursorPos({ x: e.clientX, y: e.clientY });
+    if (hasValidRect && interactionRef.current.type !== "creating") {
+      return;
+    }
+    pendingCursorRef.current = { x: e.clientX, y: e.clientY };
+    if (cursorRafRef.current === null) {
+      cursorRafRef.current = requestAnimationFrame(() => {
+        cursorRafRef.current = null;
+        if (pendingCursorRef.current) {
+          setCursorPos(pendingCursorRef.current);
+        }
+      });
+    }
   };
 
   const handleBackdropMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -773,7 +800,17 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
       )}
 
       {toastMsg && <div className="capture-toast">{toastMsg}</div>}
-      {errorMsg && <div className="capture-error">{errorMsg}</div>}
+      {errorMsg && (
+        <div
+          className="capture-error"
+          role="alert"
+          style={{ cursor: "pointer" }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={() => setErrorMsg(null)}
+        >
+          {errorMsg}
+        </div>
+      )}
     </div>
   );
 };

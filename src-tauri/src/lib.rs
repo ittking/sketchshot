@@ -1,8 +1,11 @@
 mod capture;
 mod clipboard;
 mod ocr;
+mod pin;
 mod settings;
 mod translate;
+mod tray;
+mod updater;
 
 use capture::{
     capture_all_screens, crop_rgba_region, CaptureMeta, CaptureState, ScreenFrame, ScreenTarget,
@@ -12,76 +15,27 @@ use clipboard::{
     write_rgba_to_clipboard, write_text_to_clipboard,
 };
 use ocr::recognize_text_blocks;
-use serde::Serialize;
+use pin::{close_pin_window, copy_pin_image, create_pin_window, PinState};
 use settings::{
-    format_shortcut_badge, load_settings_from_disk, save_settings_to_disk, AppSettings,
-    SettingsState, DEFAULT_LASER_SHORTCUT, DEFAULT_SHORTCUT,
+    load_settings_from_disk, save_settings_to_disk, AppSettings, SettingsState,
+    DEFAULT_LASER_SHORTCUT, DEFAULT_SHORTCUT,
 };
-use std::collections::HashMap;
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{
     http::{header, Response, StatusCode},
-    menu::{Menu, MenuItem},
-    tray::TrayIconBuilder,
     AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
 };
 #[cfg(not(target_os = "macos"))]
 use tauri::{PhysicalPosition, PhysicalSize};
 use tauri_plugin_autostart::ManagerExt as AutostartExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
-use tauri_plugin_updater::UpdaterExt;
 use translate::{test_translation_settings, translate_ocr_blocks, TranslatedBlock};
-
-const TRAY_ID: &str = "sketchshot-tray";
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateInfo {
-    pub available: bool,
-    pub current_version: String,
-    pub version: Option<String>,
-    pub notes: Option<String>,
-    pub pub_date: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateProgress {
-    pub downloaded: u64,
-    pub total: Option<u64>,
-}
-
-#[derive(Default)]
-struct UpdateState {
-    pending: Mutex<Option<UpdateInfo>>,
-    is_downloading: AtomicBool,
-}
-
-struct DownloadGuard<'a>(&'a AtomicBool);
-impl Drop for DownloadGuard<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
-    }
-}
-
-struct PinStore {
-    next_id: u64,
-    images: HashMap<u64, Vec<u8>>,
-}
-
-struct PinState(Mutex<PinStore>);
-
-impl Default for PinState {
-    fn default() -> Self {
-        Self(Mutex::new(PinStore {
-            next_id: 1,
-            images: HashMap::new(),
-        }))
-    }
-}
+use tray::{refresh_tray_menu, setup_tray};
+use updater::{
+    check_for_update, get_app_version, get_pending_update, install_update, is_update_downloading,
+    spawn_startup_update_check, UpdateState,
+};
 
 fn overlay_label(screen_index: usize) -> String {
     format!("overlay-{screen_index}")
@@ -883,71 +837,6 @@ fn copy_text(text: String) -> Result<(), String> {
     write_text_to_clipboard(&text)
 }
 
-fn create_pin_window(
-    app: &AppHandle,
-    pin_state: &PinState,
-    png_bytes: Vec<u8>,
-    logical_width: f64,
-    logical_height: f64,
-) -> Result<u64, String> {
-    let pin_id = {
-        let mut store = pin_state
-            .0
-            .lock()
-            .map_err(|_| "Failed to lock pin state".to_string())?;
-        let id = store.next_id;
-        store.next_id += 1;
-        store.images.insert(id, png_bytes);
-        id
-    };
-
-    let label = format!("pin-{pin_id}");
-    let w = logical_width.max(60.0);
-    let h = logical_height.max(40.0);
-    let url = format!("index.html?pin={pin_id}&w={}&h={}", w.round() as u32, h.round() as u32);
-
-    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
-        .title(format!("SketchShot Pin #{pin_id}"))
-        .inner_size(w, h)
-        .decorations(false)
-        .always_on_top(true)
-        .resizable(true)
-        .shadow(true)
-        .skip_taskbar(true)
-        .center()
-        .build()
-        .map_err(|e| format!("Failed to create pin window: {e}"))?;
-
-    let app_for_destroy = app.clone();
-    window.on_window_event(move |event| {
-        if let tauri::WindowEvent::Destroyed = event {
-            if let Ok(mut store) = app_for_destroy.state::<PinState>().0.lock() {
-                store.images.remove(&pin_id);
-            }
-        }
-    });
-
-    #[cfg(target_os = "macos")]
-    {
-        let win_clone = window.clone();
-        let _ = app.run_on_main_thread(move || {
-            use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
-            if let Ok(ns_win_ptr) = win_clone.ns_window() {
-                unsafe {
-                    let ns_window = &*(ns_win_ptr as *const NSWindow);
-                    ns_window.setHidesOnDeactivate(false);
-                    ns_window.setCollectionBehavior(
-                        NSWindowCollectionBehavior::CanJoinAllSpaces
-                            | NSWindowCollectionBehavior::FullScreenAuxiliary,
-                    );
-                }
-            }
-        });
-    }
-
-    Ok(pin_id)
-}
-
 #[tauri::command]
 async fn pin_region(
     app: AppHandle,
@@ -992,102 +881,6 @@ async fn pin_annotated_png(
     let height = parse_ipc_header::<f64>(&request, "x-pin-height")?;
     hide_all_overlays(&app);
     create_pin_window(&app, &pin_state, png_bytes, width, height)
-}
-
-#[tauri::command]
-fn copy_pin_image(pin_state: tauri::State<PinState>, pin_id: u64) -> Result<(), String> {
-    let bytes = {
-        let store = pin_state
-            .0
-            .lock()
-            .map_err(|_| "Failed to lock pin state".to_string())?;
-        store
-            .images
-            .get(&pin_id)
-            .cloned()
-            .ok_or_else(|| "Pinned image not found".to_string())?
-    };
-    write_png_bytes_to_clipboard(&bytes)
-}
-
-#[tauri::command]
-fn close_pin_window(
-    app: AppHandle,
-    pin_state: tauri::State<PinState>,
-    pin_id: u64,
-) -> Result<(), String> {
-    if let Ok(mut store) = pin_state.0.lock() {
-        store.images.remove(&pin_id);
-    }
-    let label = format!("pin-{pin_id}");
-    if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.close();
-    }
-    Ok(())
-}
-
-fn build_tray_menu(app: &AppHandle, settings: &AppSettings) -> Result<Menu<tauri::Wry>, String> {
-    let badge = format_shortcut_badge(&settings.capture_shortcut);
-    let laser_badge = format_shortcut_badge(&settings.laser_shortcut);
-    let is_zh = settings.language == "zh-CN";
-
-    let capture_label = if is_zh {
-        format!("开始截图 ({badge})")
-    } else {
-        format!("Capture Screenshot ({badge})")
-    };
-    let laser_label = if is_zh {
-        format!("激光笔演示 ({laser_badge})")
-    } else {
-        format!("Laser Pointer ({laser_badge})")
-    };
-    let settings_label = if is_zh {
-        "偏好设置..."
-    } else {
-        "Preferences..."
-    };
-    let check_updates_label = if is_zh {
-        "检查更新..."
-    } else {
-        "Check for Updates..."
-    };
-    let quit_label = if is_zh {
-        "退出 SketchShot"
-    } else {
-        "Quit SketchShot"
-    };
-
-    let capture_item = MenuItem::with_id(app, "capture", capture_label, true, None::<&str>)
-        .map_err(|e| e.to_string())?;
-    let laser_item = MenuItem::with_id(app, "laser", laser_label, true, None::<&str>)
-        .map_err(|e| e.to_string())?;
-    let settings_item = MenuItem::with_id(app, "settings", settings_label, true, None::<&str>)
-        .map_err(|e| e.to_string())?;
-    let check_updates_item =
-        MenuItem::with_id(app, "check_updates", check_updates_label, true, None::<&str>)
-            .map_err(|e| e.to_string())?;
-    let quit_item =
-        MenuItem::with_id(app, "quit", quit_label, true, None::<&str>).map_err(|e| e.to_string())?;
-
-    Menu::with_items(
-        app,
-        &[
-            &capture_item,
-            &laser_item,
-            &settings_item,
-            &check_updates_item,
-            &quit_item,
-        ],
-    )
-    .map_err(|e| e.to_string())
-}
-
-fn refresh_tray_menu(app: &AppHandle, settings: &AppSettings) {
-    if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        if let Ok(menu) = build_tray_menu(app, settings) {
-            let _ = tray.set_menu(Some(menu));
-        }
-    }
 }
 
 fn open_settings_window_internal(app: &AppHandle, check_update: bool) -> Result<(), String> {
@@ -1204,118 +997,6 @@ fn sync_autostart(app: &AppHandle, enabled: bool) -> Result<(), String> {
 #[tauri::command]
 async fn open_settings(app: AppHandle) -> Result<(), String> {
     open_settings_window_internal(&app, false)
-}
-
-#[tauri::command]
-fn get_app_version(app: AppHandle) -> String {
-    app.package_info().version.to_string()
-}
-
-#[tauri::command]
-fn get_pending_update(state: tauri::State<UpdateState>) -> Option<UpdateInfo> {
-    state.pending.lock().ok().and_then(|g| g.clone())
-}
-
-#[tauri::command]
-fn is_update_downloading(state: tauri::State<UpdateState>) -> bool {
-    state.is_downloading.load(Ordering::SeqCst)
-}
-
-#[tauri::command]
-async fn check_for_update(
-    app: AppHandle,
-    state: tauri::State<'_, UpdateState>,
-) -> Result<UpdateInfo, String> {
-    // If a download is already in progress, return cached pending update without re-checking
-    if state.is_downloading.load(Ordering::SeqCst) {
-        if let Ok(guard) = state.pending.lock() {
-            if let Some(info) = guard.clone() {
-                return Ok(info);
-            }
-        }
-    }
-
-    let current_version = app.package_info().version.to_string();
-    let updater = app
-        .updater()
-        .map_err(|e| format!("Failed to initialize updater: {e}"))?;
-    let maybe_update = updater
-        .check()
-        .await
-        .map_err(|e| format!("Failed to check for updates: {e}"))?;
-
-    let info = match maybe_update {
-        Some(update) => UpdateInfo {
-            available: true,
-            current_version,
-            version: Some(update.version),
-            notes: update.body,
-            pub_date: update.date.map(|d| d.to_string()),
-        },
-        None => UpdateInfo {
-            available: false,
-            current_version,
-            version: None,
-            notes: None,
-            pub_date: None,
-        },
-    };
-
-    if let Ok(mut guard) = state.pending.lock() {
-        *guard = if info.available {
-            Some(info.clone())
-        } else {
-            None
-        };
-    }
-
-    Ok(info)
-}
-
-#[tauri::command]
-async fn install_update(
-    app: AppHandle,
-    state: tauri::State<'_, UpdateState>,
-) -> Result<(), String> {
-    // Atomic single-flight guard: if an update is already downloading, do NOT start a duplicate download
-    if state.is_downloading.swap(true, Ordering::SeqCst) {
-        return Ok(());
-    }
-    let _guard = DownloadGuard(&state.is_downloading);
-
-    let updater = app
-        .updater()
-        .map_err(|e| format!("Failed to initialize updater: {e}"))?;
-    let update = updater
-        .check()
-        .await
-        .map_err(|e| format!("Failed to fetch update metadata: {e}"))?
-        .ok_or_else(|| "Already on the latest version".to_string())?;
-
-    let app_for_progress = app.clone();
-    let app_for_finish = app.clone();
-    let mut downloaded: u64 = 0;
-
-    update
-        .download_and_install(
-            move |chunk_length, content_length| {
-                downloaded = downloaded.saturating_add(chunk_length as u64);
-                let _ = app_for_progress.emit(
-                    "update-download-progress",
-                    UpdateProgress {
-                        downloaded,
-                        total: content_length,
-                    },
-                );
-            },
-            move || {
-                let _ = app_for_finish.emit("update-download-finished", ());
-            },
-        )
-        .await
-        .map_err(|e| format!("Failed to download & install update: {e}"))?;
-
-    app.restart();
 }
 
 #[tauri::command]
@@ -1468,11 +1149,10 @@ pub fn run() {
 
             if let Some(rest) = path.strip_prefix("/pin/") {
                 let pin_id: u64 = rest.trim_end_matches(".png").parse().unwrap_or(0);
-                let pin_state = app.state::<PinState>();
-                let bytes = match pin_state.0.lock() {
-                    Ok(store) => store.images.get(&pin_id).cloned().unwrap_or_default(),
-                    Err(_) => Vec::new(),
-                };
+                let bytes = app
+                    .state::<PinState>()
+                    .get_image(pin_id)
+                    .unwrap_or_default();
                 if bytes.is_empty() {
                     return Response::builder()
                         .status(StatusCode::NOT_FOUND)
@@ -1574,87 +1254,29 @@ pub fn run() {
             }
 
             // Setup system tray icon & localized menu
-            let menu = build_tray_menu(app.handle(), &loaded_settings)
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-
-            let mut tray_builder = TrayIconBuilder::with_id(TRAY_ID)
-                .menu(&menu)
-                .tooltip("SketchShot")
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "capture" => {
-                        let app_handle = app.clone();
-                        std::thread::spawn(move || {
-                            if let Err(err) = trigger_capture(&app_handle, "capture") {
-                                eprintln!("[SketchShot] tray capture failed: {err}");
-                            }
-                        });
-                    }
-                    "laser" => {
-                        let app_handle = app.clone();
-                        std::thread::spawn(move || {
-                            if let Err(err) = trigger_capture(&app_handle, "laser") {
-                                eprintln!("[SketchShot] tray laser failed: {err}");
-                            }
-                        });
-                    }
-                    "settings" => {
-                        if let Err(err) = open_settings_window_internal(app, false) {
-                            eprintln!("[SketchShot] failed to open preferences: {err}");
+            setup_tray(
+                app,
+                &loaded_settings,
+                |app_handle, mode| {
+                    let handle = app_handle.clone();
+                    std::thread::spawn(move || {
+                        if let Err(err) = trigger_capture(&handle, mode) {
+                            eprintln!("[SketchShot] tray {mode} failed: {err}");
                         }
+                    });
+                },
+                |app_handle, check_update| {
+                    if let Err(err) = open_settings_window_internal(app_handle, check_update) {
+                        eprintln!("[SketchShot] failed to open preferences: {err}");
                     }
-                    "check_updates" => {
-                        if let Err(err) = open_settings_window_internal(app, true) {
-                            eprintln!("[SketchShot] failed to open update check: {err}");
-                        }
-                    }
-                    "quit" => {
-                        app.exit(0);
-                    }
-                    _ => {}
-                });
-
-            #[cfg(target_os = "macos")]
-            {
-                if let Ok(tray_img) =
-                    tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon.png"))
-                {
-                    tray_builder = tray_builder.icon_templated(tray_img);
-                } else if let Some(icon) = app.default_window_icon().cloned() {
-                    tray_builder = tray_builder.icon(icon);
-                }
-            }
-            #[cfg(not(target_os = "macos"))]
-            {
-                if let Some(icon) = app.default_window_icon().cloned() {
-                    tray_builder = tray_builder.icon(icon);
-                }
-            }
-            tray_builder.build(app)?;
+                },
+            )?;
 
             // Background silent update check on startup (if enabled)
             if loaded_settings.auto_check_updates {
-                let app_handle = app.handle().clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_secs(5));
-                    tauri::async_runtime::spawn(async move {
-                        let Ok(updater) = app_handle.updater() else {
-                            return;
-                        };
-                        if let Ok(Some(update)) = updater.check().await {
-                            let info = UpdateInfo {
-                                available: true,
-                                current_version: app_handle.package_info().version.to_string(),
-                                version: Some(update.version),
-                                notes: update.body,
-                                pub_date: update.date.map(|d| d.to_string()),
-                            };
-                            if let Ok(mut guard) = app_handle.state::<UpdateState>().pending.lock() {
-                                *guard = Some(info.clone());
-                            }
-                            let _ = open_settings_window_internal(&app_handle, false);
-                            let _ = app_handle.emit_to("settings", "update-available", &info);
-                        }
-                    });
+                spawn_startup_update_check(app.handle().clone(), |app_handle, info| {
+                    let _ = open_settings_window_internal(app_handle, false);
+                    let _ = app_handle.emit_to("settings", "update-available", info);
                 });
             }
 

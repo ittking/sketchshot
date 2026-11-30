@@ -1,0 +1,452 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: transparent;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+}
+
+.capture-standby {
+  width: 100vw;
+  height: 100vh;
+  background: transparent;
+}
+
+.capture-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+.capture-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.capture-dim-full {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+}
+
+.capture-hint {
+  position: fixed;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(20, 22, 28, 0.78);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.selection-box {
+  position: absolute;
+  border: 2px dashed #a89cff;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+  cursor: move;
+  z-index: 10;
+}
+
+.selection-box--annotating {
+  cursor: crosshair;
+}
+
+/* Headless Excalidraw canvas overlaid 1:1 inside the selection box */
+.sketch-canvas-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.sketch-canvas-host--active {
+  pointer-events: auto;
+}
+
+.sketch-canvas-host--brush,
+.sketch-canvas-host--brush * {
+  cursor: none !important;
+}
+
+.brush-cursor-preview {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  border: 1.5px solid #a89cff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
+  pointer-events: none;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brush-cursor-dot {
+  width: 2px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.8);
+}
+
+.sketch-canvas-host .excalidraw {
+  width: 100% !important;
+  height: 100% !important;
+  background: transparent !important;
+  --color-surface-lowest: transparent !important;
+}
+
+.sketch-canvas-host .excalidraw__canvas {
+  background: transparent !important;
+}
+
+/* Strip all built-in Excalidraw menus/toolbars/sidebars/mobile misc tools; keep only pure canvas & text editor */
+body .sketch-canvas-host .excalidraw .layer-ui__wrapper,
+body .sketch-canvas-host .excalidraw .layer-ui__wrapper__top-right,
+body .sketch-canvas-host .excalidraw .layer-ui__wrapper__footer,
+body .sketch-canvas-host .excalidraw .layer-ui__library,
+body .sketch-canvas-host .excalidraw .FixedSideContainer,
+body .sketch-canvas-host .excalidraw .App-menu,
+body .sketch-canvas-host .excalidraw .App-toolbar,
+body .sketch-canvas-host .excalidraw .App-toolbar--mobile,
+body .sketch-canvas-host .excalidraw .App-toolbar-container,
+body .sketch-canvas-host .excalidraw .App-toolbar-content,
+body .sketch-canvas-host .excalidraw .App-bottom-bar,
+body .sketch-canvas-host .excalidraw .mobile-misc-tools-container,
+body .sketch-canvas-host .excalidraw .sidebar-trigger,
+body .sketch-canvas-host .excalidraw .Island,
+body .sketch-canvas-host .excalidraw .ToolIcon,
+body .sketch-canvas-host .excalidraw .HintViewer,
+body .sketch-canvas-host .excalidraw .Toast,
+body .sketch-canvas-host .excalidraw footer,
+body .sketch-canvas-host .excalidraw header {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.sketch-canvas-host .excalidraw .excalidraw-textEditorContainer textarea {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+
+.size-badge {
+  position: absolute;
+  top: -30px;
+  left: 0;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: rgba(18, 22, 30, 0.84);
+  color: #f8fafc;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+}
+
+.size-badge--inside {
+  top: 6px;
+  left: 6px;
+}
+
+.resize-handle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: #ffffff;
+  border: 2px solid #a89cff;
+  border-radius: 3px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  z-index: 5;
+}
+
+.resize-handle--nw {
+  top: -6px;
+  left: -6px;
+  cursor: nwse-resize;
+}
+
+.resize-handle--n {
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+
+.resize-handle--ne {
+  top: -6px;
+  right: -6px;
+  cursor: nesw-resize;
+}
+
+.resize-handle--e {
+  top: 50%;
+  right: -6px;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.resize-handle--se {
+  bottom: -6px;
+  right: -6px;
+  cursor: nwse-resize;
+}
+
+.resize-handle--s {
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+
+.resize-handle--sw {
+  bottom: -6px;
+  left: -6px;
+  cursor: nesw-resize;
+}
+
+.resize-handle--w {
+  top: 50%;
+  left: -6px;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+
+/* Custom step / mosaic overlay layers inside SketchCanvas */
+.custom-tool-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+}
+
+.custom-tool-layer--step {
+  cursor: cell;
+}
+
+.custom-tool-layer--mosaic {
+  cursor: crosshair;
+}
+
+.mosaic-preview {
+  position: absolute;
+  border: 1.5px dashed #a89cff;
+  background: rgba(168, 156, 255, 0.16);
+  pointer-events: none;
+}
+
+.sticky-preview {
+  position: absolute;
+  box-shadow: 4px 5px 10px rgba(15, 23, 42, 0.18);
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+.step-indicator {
+  font-size: 12px;
+  font-weight: 500;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pixel magnifier & HEX color picker */
+.magnifier {
+  position: fixed;
+  width: 144px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(18, 22, 30, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+  pointer-events: none;
+  z-index: 35;
+}
+
+.magnifier-canvas {
+  display: block;
+  width: 132px;
+  height: 132px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  image-rendering: pixelated;
+}
+
+.magnifier-info {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.magnifier-color-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.magnifier-swatch {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  flex-shrink: 0;
+}
+
+.magnifier-hex {
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.magnifier-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #94a3b8;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.magnifier-key {
+  color: #cbd5e1;
+}
+
+
+/* In-place translation overlay layer (sits above screenshot, below Excalidraw annotations) */
+.translation-overlay-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes pulseSpin {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+}
+
+.toolbar-btn--loading {
+  color: #7c6ee6;
+  animation: pulseSpin 1s ease-in-out infinite;
+}
+
+
+/* Fullscreen Mask-Free Laser Pointer Mode */
+.laser-root {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.laser-canvas-host {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+
+.laser-canvas-host .excalidraw,
+.laser-canvas-host .excalidraw-container,
+.laser-canvas-host .excalidraw__canvas,
+.laser-canvas-host .excalidraw .layer-ui__wrapper,
+.laser-canvas-host .excalidraw .App-menu_top,
+.laser-canvas-host .excalidraw .App-menu_bottom {
+  background: transparent !important;
+}
+
+.laser-canvas-host .excalidraw .layer-ui__wrapper,
+.laser-canvas-host .excalidraw .App-toolbar-content,
+.laser-canvas-host .excalidraw .App-bottom-bar,
+.laser-canvas-host .excalidraw .Island,
+.laser-canvas-host .excalidraw .HintViewer,
+.laser-canvas-host .excalidraw .welcome-screen-center,
+.laser-canvas-host .excalidraw .welcome-screen-decor,
+.laser-canvas-host .excalidraw footer {
+  display: none !important;
+}
+
+.laser-hint {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  pointer-events: none;
+  z-index: 20;
+  opacity: 1;
+  transition: opacity 420ms ease;
+}
+
+.laser-hint--hidden {
+  opacity: 0;
+}
+
+.laser-hint-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4d4f;
+  box-shadow: 0 0 8px rgba(255, 77, 79, 0.9);
+}
