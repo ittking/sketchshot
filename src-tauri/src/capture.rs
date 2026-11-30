@@ -6,6 +6,7 @@ use std::time::Instant;
 use xcap::Monitor;
 
 #[derive(Debug, Clone, Copy)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub struct ScreenFrame {
     pub origin_x: f64,
     pub origin_y: f64,
@@ -39,6 +40,7 @@ pub struct CaptureMeta {
 
 pub struct ScreenCapture {
     pub meta: CaptureMeta,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub screen_frame: Option<ScreenFrame>,
     pub bmp_bytes: Vec<u8>,
     pub rgba_image: RgbaImage,

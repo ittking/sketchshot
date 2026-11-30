@@ -828,7 +828,7 @@ fn create_pin_window(
     let h = logical_height.max(40.0);
     let url = format!("index.html?pin={pin_id}&w={}&h={}", w.round() as u32, h.round() as u32);
 
-    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
+    let _window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
         .title(format!("SketchShot Pin #{pin_id}"))
         .inner_size(w, h)
         .decorations(false)
@@ -842,7 +842,7 @@ fn create_pin_window(
 
     #[cfg(target_os = "macos")]
     {
-        let win_clone = window.clone();
+        let win_clone = _window.clone();
         let _ = app.run_on_main_thread(move || {
             use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
             if let Ok(ns_win_ptr) = win_clone.ns_window() {
@@ -1039,7 +1039,7 @@ fn open_settings_window_internal(app: &AppHandle, check_update: bool) -> Result<
     } else {
         "index.html?settings=1"
     };
-    let window = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(url.into()))
+    let _window = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(url.into()))
         .title("SketchShot")
         .inner_size(720.0, 520.0)
         .min_inner_size(660.0, 460.0)
@@ -1050,7 +1050,7 @@ fn open_settings_window_internal(app: &AppHandle, check_update: bool) -> Result<
 
     #[cfg(target_os = "macos")]
     {
-        let win_clone = window.clone();
+        let win_clone = _window.clone();
         let _ = app.run_on_main_thread(move || {
             use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWindow};
             let current_app = NSRunningApplication::currentApplication();
