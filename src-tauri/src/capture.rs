@@ -308,3 +308,65 @@ impl ScreenCapture {
         image::imageops::crop_imm(rgba, px, py, clamped_w, clamped_h).to_image()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::Rgba;
+
+    #[test]
+    fn encode_fast_bmp_header_and_bgra_swizzle() {
+        let mut img = RgbaImage::new(2, 1);
+        img.put_pixel(0, 0, Rgba([10, 20, 30, 255]));
+        img.put_pixel(1, 0, Rgba([100, 150, 200, 128]));
+
+        let bmp = encode_fast_bmp(&img);
+        assert_eq!(&bmp[0..2], b"BM");
+        assert_eq!(bmp.len(), 54 + 8);
+        assert_eq!(u32::from_le_bytes(bmp[10..14].try_into().unwrap()), 54);
+        assert_eq!(i32::from_le_bytes(bmp[18..22].try_into().unwrap()), 2);
+        // Negative height indicates top-down scanlines
+        assert_eq!(i32::from_le_bytes(bmp[22..26].try_into().unwrap()), -1);
+        assert_eq!(u16::from_le_bytes(bmp[28..30].try_into().unwrap()), 32);
+        // Pixel 0: RGBA(10, 20, 30, 255) -> BGRA(30, 20, 10, 255)
+        assert_eq!(&bmp[54..58], &[30, 20, 10, 255]);
+        // Pixel 1: RGBA(100, 150, 200, 128) -> BGRA(200, 150, 100, 128)
+        assert_eq!(&bmp[58..62], &[200, 150, 100, 128]);
+    }
+
+    #[test]
+    fn crop_scales_retina_coordinates_and_clamps_bounds() {
+        let mut rgba = RgbaImage::from_pixel(200, 100, Rgba([0, 0, 0, 255]));
+        rgba.put_pixel(20, 10, Rgba([255, 0, 0, 255]));
+
+        let capture = ScreenCapture {
+            meta: CaptureMeta {
+                seq: 1,
+                mode: "capture".into(),
+                screen_index: 0,
+                is_active: true,
+                width: 200,
+                height: 100,
+                logical_width: 100.0,
+                logical_height: 50.0,
+                monitor_x: 0,
+                monitor_y: 0,
+                scale_factor: 2.0,
+            },
+            screen_frame: None,
+            bmp_bytes: Vec::new(),
+            rgba_image: rgba,
+        };
+
+        // Logical (10, 5, 20, 10) maps to physical (20, 10, 40, 20)
+        let cropped = capture.crop(10.0, 5.0, 20.0, 10.0);
+        assert_eq!(cropped.width(), 40);
+        assert_eq!(cropped.height(), 20);
+        assert_eq!(*cropped.get_pixel(0, 0), Rgba([255, 0, 0, 255]));
+
+        // Out-of-bounds crop clamps cleanly without panicking
+        let clamped = capture.crop(95.0, 45.0, 50.0, 50.0);
+        assert_eq!(clamped.width(), 10);
+        assert_eq!(clamped.height(), 10);
+    }
+}

@@ -133,3 +133,34 @@ pub fn format_shortcut_badge(shortcut: &str) -> String {
             .replace("Super", "Win")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_settings_json_deserializes_with_defaults() {
+        let legacy_json = r#"{
+            "language": "zh-CN",
+            "captureShortcut": "CommandOrControl+Shift+A",
+            "unknownLegacyField": "ignored"
+        }"#;
+
+        let parsed: AppSettings = serde_json::from_str(legacy_json).expect("deserialize");
+        assert_eq!(parsed.language, "zh-CN");
+        assert_eq!(parsed.capture_shortcut, "CommandOrControl+Shift+A");
+        assert_eq!(parsed.laser_shortcut, DEFAULT_LASER_SHORTCUT);
+        assert!(parsed.translation_enabled);
+        assert!(parsed.auto_check_updates);
+        assert_eq!(parsed.target_language, "zh-CN");
+    }
+
+    #[test]
+    fn format_shortcut_badge_matches_platform() {
+        let badge = format_shortcut_badge("CommandOrControl+Shift+X");
+        #[cfg(target_os = "macos")]
+        assert_eq!(badge, "⌘⇧X");
+        #[cfg(not(target_os = "macos"))]
+        assert_eq!(badge, "Ctrl+Shift+X");
+    }
+}

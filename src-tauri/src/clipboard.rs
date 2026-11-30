@@ -71,3 +71,29 @@ pub fn save_png_bytes_to_dir(dir: &Path, png_bytes: &[u8]) -> Result<String, Str
 
     Ok(path.to_string_lossy().to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_png_bytes_avoids_overwriting_and_preserves_content() {
+        let dir = std::env::temp_dir().join(format!(
+            "sketchshot-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let payload_a = b"fake-png-a";
+        let payload_b = b"fake-png-b";
+
+        let path_a = save_png_bytes_to_dir(&dir, payload_a).expect("first save");
+        let path_b = save_png_bytes_to_dir(&dir, payload_b).expect("second save");
+
+        assert_ne!(path_a, path_b);
+        assert_eq!(std::fs::read(&path_a).unwrap(), payload_a);
+        assert_eq!(std::fs::read(&path_b).unwrap(), payload_b);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -258,3 +258,36 @@ pub fn test_translation_settings(settings: &AppSettings) -> Result<String, Strin
         .map(|b| b.translated_text.clone())
         .unwrap_or_else(|| "OK".to_string()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn should_translate_skips_numbers_and_symbols() {
+        assert!(!should_translate_text(""));
+        assert!(!should_translate_text("   12345  "));
+        assert!(!should_translate_text("2026-11-30 22:50:00"));
+        assert!(!should_translate_text("--- !@#$%"));
+        assert!(should_translate_text("Hello world"));
+        assert!(should_translate_text("截图工具"));
+    }
+
+    #[test]
+    fn parse_google_translate_json_joins_segments() {
+        let body = json!([
+            [
+                ["你好，", "Hello, ", null, null, 1],
+                ["世界！", "world!", null, null, 1]
+            ],
+            null,
+            "en"
+        ]);
+        assert_eq!(
+            parse_google_translate_json(&body),
+            Some("你好，世界！".to_string())
+        );
+        assert_eq!(parse_google_translate_json(&json!({})), None);
+    }
+}
