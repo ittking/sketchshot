@@ -75,8 +75,8 @@ export async function copyRegion(
 export async function saveRegion(
   screenIndex: number,
   rect: Rect
-): Promise<string> {
-  return invoke<string>("save_region", {
+): Promise<string | null> {
+  return invoke<string | null>("save_region", {
     screenIndex,
     x: rect.x,
     y: rect.y,
@@ -96,8 +96,10 @@ export async function copyAnnotatedPng(
   );
 }
 
-export async function saveAnnotatedPng(pngBytes: Uint8Array): Promise<string> {
-  return invoke<string>("save_annotated_png", pngBytes);
+export async function saveAnnotatedPng(
+  pngBytes: Uint8Array
+): Promise<string | null> {
+  return invoke<string | null>("save_annotated_png", pngBytes);
 }
 
 export async function copyText(text: string): Promise<void> {
@@ -132,6 +134,10 @@ export async function pinAnnotatedPng(
 
 export async function copyPinImage(pinId: number): Promise<void> {
   return invoke("copy_pin_image", { pinId });
+}
+
+export async function savePinImage(pinId: number): Promise<string | null> {
+  return invoke<string | null>("save_pin_image", { pinId });
 }
 
 export async function closePinWindow(pinId: number): Promise<void> {

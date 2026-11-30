@@ -1,4 +1,6 @@
-use crate::clipboard::write_png_bytes_to_clipboard;
+use crate::clipboard::{
+    pick_save_png_path, save_png_bytes_to_path, write_png_bytes_to_clipboard,
+};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
@@ -107,6 +109,27 @@ pub fn copy_pin_image(pin_state: tauri::State<PinState>, pin_id: u64) -> Result<
         .get_image(pin_id)
         .ok_or_else(|| "Pinned image not found".to_string())?;
     write_png_bytes_to_clipboard(&bytes)
+}
+
+#[tauri::command]
+pub async fn save_pin_image(
+    app: AppHandle,
+    pin_state: tauri::State<'_, PinState>,
+    pin_id: u64,
+) -> Result<Option<String>, String> {
+    let bytes = pin_state
+        .get_image(pin_id)
+        .ok_or_else(|| "Pinned image not found".to_string())?;
+
+    let Some(path) = pick_save_png_path(&app).await? else {
+        return Ok(None);
+    };
+
+    let saved = tauri::async_runtime::spawn_blocking(move || save_png_bytes_to_path(&path, &bytes))
+        .await
+        .map_err(|e| e.to_string())??;
+
+    Ok(Some(saved))
 }
 
 #[tauri::command]

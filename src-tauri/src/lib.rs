@@ -11,11 +11,11 @@ use capture::{
     capture_all_screens, crop_rgba_region, CaptureMeta, CaptureState, ScreenFrame, ScreenTarget,
 };
 use clipboard::{
-    save_png_bytes_to_dir, save_rgba_to_dir, write_png_bytes_to_clipboard,
+    pick_save_png_path, save_png_bytes_to_path, save_rgba_to_path, write_png_bytes_to_clipboard,
     write_rgba_to_clipboard, write_text_to_clipboard,
 };
 use ocr::recognize_text_blocks;
-use pin::{close_pin_window, copy_pin_image, create_pin_window, PinState};
+use pin::{close_pin_window, copy_pin_image, create_pin_window, save_pin_image, PinState};
 use settings::{
     load_settings_from_disk, save_settings_to_disk, AppSettings, SettingsState,
     DEFAULT_LASER_SHORTCUT, DEFAULT_SHORTCUT,
@@ -431,16 +431,6 @@ fn release_captures_if_idle(app: &AppHandle, seq: u64) {
     }
 }
 
-fn resolve_desktop_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    if let Ok(dir) = app.path().desktop_dir() {
-        return Ok(dir);
-    }
-    let home = std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .map_err(|_| "Cannot resolve user home directory".to_string())?;
-    Ok(std::path::PathBuf::from(home).join("Desktop"))
-}
-
 fn extract_raw_png_bytes(request: &tauri::ipc::Request<'_>) -> Result<Vec<u8>, String> {
     match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) => Ok(bytes.clone()),
@@ -781,7 +771,7 @@ async fn save_region(
     y: f64,
     width: f64,
     height: f64,
-) -> Result<String, String> {
+) -> Result<Option<String>, String> {
     let frame = state
         .0
         .lock()
@@ -790,14 +780,16 @@ async fn save_region(
         .get(screen_index)
         .cloned()
         .ok_or_else(|| format!("No active screenshot for monitor #{screen_index}"))?;
-    let desktop_dir = resolve_desktop_dir(&app)?;
+    hide_all_overlays(&app);
+    let Some(path) = pick_save_png_path(&app).await? else {
+        return Ok(None);
+    };
     let saved_path = tauri::async_runtime::spawn_blocking(move || {
-        save_rgba_to_dir(&desktop_dir, &frame.crop(x, y, width, height))
+        save_rgba_to_path(&path, &frame.crop(x, y, width, height))
     })
     .await
     .map_err(|e| e.to_string())??;
-    hide_all_overlays(&app);
-    Ok(saved_path)
+    Ok(Some(saved_path))
 }
 
 #[tauri::command]
@@ -820,16 +812,17 @@ async fn copy_annotated_png(
 async fn save_annotated_png(
     app: AppHandle,
     request: tauri::ipc::Request<'_>,
-) -> Result<String, String> {
+) -> Result<Option<String>, String> {
     let png_bytes = extract_raw_png_bytes(&request)?;
-    let desktop_dir = resolve_desktop_dir(&app)?;
-    let saved_path = tauri::async_runtime::spawn_blocking(move || {
-        save_png_bytes_to_dir(&desktop_dir, &png_bytes)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
     hide_all_overlays(&app);
-    Ok(saved_path)
+    let Some(path) = pick_save_png_path(&app).await? else {
+        return Ok(None);
+    };
+    let saved_path =
+        tauri::async_runtime::spawn_blocking(move || save_png_bytes_to_path(&path, &png_bytes))
+            .await
+            .map_err(|e| e.to_string())??;
+    Ok(Some(saved_path))
 }
 
 #[tauri::command]
@@ -1299,6 +1292,7 @@ pub fn run() {
             pin_region,
             pin_annotated_png,
             copy_pin_image,
+            save_pin_image,
             close_pin_window,
             open_settings,
             get_app_version,

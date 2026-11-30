@@ -1,8 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Copy, GripVertical, RotateCcw, X } from "lucide-react";
+import { Copy, Download, GripVertical, RotateCcw, X } from "lucide-react";
 import { getMessages } from "../i18n";
-import { closePinWindow, copyPinImage, sketchshotUrl } from "../lib/tauri-api";
+import {
+  closePinWindow,
+  copyPinImage,
+  savePinImage,
+  sketchshotUrl,
+} from "../lib/tauri-api";
 
 interface PinWindowProps {
   pinId: number;
@@ -15,7 +20,8 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId, language }) => {
   const t = getMessages(language);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [copied, setCopied] = useState(false);
+  const [toastText, setToastText] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const [hovered, setHovered] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
   const panStartRef = useRef<{
@@ -25,6 +31,25 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId, language }) => {
     originY: number;
   } | null>(null);
 
+  const showToast = (msg: string) => {
+    setToastText(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastText(null);
+      toastTimerRef.current = null;
+    }, 1200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleClose = () => {
     void closePinWindow(pinId);
   };
@@ -32,8 +57,18 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId, language }) => {
   const handleCopy = async () => {
     try {
       await copyPinImage(pinId);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1200);
+      showToast(t.pinCopied);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSave = async () => {
+    try {
+      const savedPath = await savePinImage(pinId);
+      if (savedPath) {
+        showToast(t.pinSaved);
+      }
     } catch {
       // ignore
     }
@@ -44,7 +79,7 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId, language }) => {
     setPan({ x: 0, y: 0 });
   };
 
-  // Esc to close, Cmd+C to copy, Cmd+0 to reset image zoom
+  // Esc to close, Cmd+C to copy, Cmd+S to save, Cmd+0 to reset image zoom
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -53,6 +88,9 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId, language }) => {
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c") {
         e.preventDefault();
         void handleCopy();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void handleSave();
       } else if ((e.metaKey || e.ctrlKey) && e.key === "0") {
         e.preventDefault();
         handleResetZoom();
@@ -60,7 +98,7 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId, language }) => {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [pinId]);
+  }, [pinId, language]);
 
   // Smooth pan tracking when image is zoomed in
   useEffect(() => {
@@ -187,6 +225,14 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId, language }) => {
           </button>
           <button
             type="button"
+            className="pin-btn"
+            title={t.pinSaveTooltip}
+            onClick={() => void handleSave()}
+          >
+            <Download size={13} strokeWidth={2} />
+          </button>
+          <button
+            type="button"
             className="pin-btn pin-btn--close"
             title={t.pinCloseTooltip}
             onClick={handleClose}
@@ -200,7 +246,7 @@ export const PinWindow: React.FC<PinWindowProps> = ({ pinId, language }) => {
         <div className="pin-zoom-badge">{Math.round(zoom * 100)}%</div>
       )}
 
-      {copied && <div className="pin-toast">{t.pinCopied}</div>}
+      {toastText && <div className="pin-toast">{toastText}</div>}
     </div>
   );
 };

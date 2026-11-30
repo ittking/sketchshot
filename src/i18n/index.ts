@@ -56,8 +56,10 @@ export interface Messages {
   pinDragTooltip: string;
   pinResetZoomTooltip: string;
   pinCopyTooltip: string;
+  pinSaveTooltip: string;
   pinCloseTooltip: string;
   pinCopied: string;
+  pinSaved: string;
 
   // Preferences window
   prefsTitle: string;
@@ -146,7 +148,7 @@ const en: Messages = {
   toolUndo: "Undo (⌘Z)",
   toolRedo: "Redo (⌘⇧Z)",
   toolPin: "Pin to Desktop",
-  toolSave: "Save to Desktop",
+  toolSave: "Save As...",
   toolCopy: "Copy to Clipboard (Enter)",
   toolCancel: "Cancel (Esc)",
   toolDone: "Done & Copy (Enter)",
@@ -170,8 +172,10 @@ const en: Messages = {
   pinDragTooltip: "Drag to move window",
   pinResetZoomTooltip: "Reset image to 100% (⌘0)",
   pinCopyTooltip: "Copy image (⌘C)",
+  pinSaveTooltip: "Save As... (⌘S)",
   pinCloseTooltip: "Close pin (Double-click / Esc / Right-click)",
   pinCopied: "Copied",
+  pinSaved: "Saved",
 
   prefsTitle: "Preferences",
   prefsSubtitle: "Configure language, capture shortcut, and in-place screenshot translation.",
@@ -259,7 +263,7 @@ const zhCN: Messages = {
   toolUndo: "撤销 (⌘Z)",
   toolRedo: "重做 (⌘⇧Z)",
   toolPin: "置顶钉图到桌面",
-  toolSave: "保存到桌面",
+  toolSave: "另存为...",
   toolCopy: "复制到剪贴板 (Enter)",
   toolCancel: "取消 (Esc)",
   toolDone: "完成并复制 (Enter)",
@@ -283,8 +287,10 @@ const zhCN: Messages = {
   pinDragTooltip: "按住拖动窗口",
   pinResetZoomTooltip: "重置为 100% (⌘0)",
   pinCopyTooltip: "复制图片 (⌘C)",
+  pinSaveTooltip: "另存为... (⌘S)",
   pinCloseTooltip: "关闭钉图 (双击 / Esc / 右键)",
   pinCopied: "已复制",
+  pinSaved: "已保存",
 
   prefsTitle: "偏好设置",
   prefsSubtitle: "配置界面语言、全局截图快捷键与截图原位翻译引擎。",
