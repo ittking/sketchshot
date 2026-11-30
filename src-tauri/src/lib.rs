@@ -394,6 +394,53 @@ fn start_macos_capture_tracker(app: AppHandle) {
     });
 }
 
+#[cfg(target_os = "windows")]
+fn set_windows_overlay_alpha(window: &tauri::WebviewWindow, alpha: u8) {
+    use windows::Win32::Foundation::{COLORREF, HWND};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, SetLayeredWindowAttributes, SetWindowLongW, GWL_EXSTYLE, LWA_ALPHA,
+        WS_EX_LAYERED,
+    };
+
+    if let Ok(raw) = window.hwnd() {
+        let hwnd = HWND(raw.0 as usize as *mut core::ffi::c_void);
+        unsafe {
+            let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE);
+            if (ex_style & (WS_EX_LAYERED.0 as i32)) == 0 {
+                let _ = SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style | (WS_EX_LAYERED.0 as i32));
+            }
+            let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn prepare_windows_hidden_render_window(
+    window: &tauri::WebviewWindow,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNA};
+
+    // 1. Ensure alpha=0 BEFORE showing so DWM never paints a black/stale frame
+    set_windows_overlay_alpha(window, 0);
+    let _ = window.set_always_on_top(true);
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+    let _ = window.set_size(PhysicalSize::new(width, height));
+
+    // 2. Wake up the window invisibly (SW_SHOWNA) so WebView2's GPU compositor and
+    //    requestAnimationFrame run at full speed while 100% invisible to the user.
+    if let Ok(raw) = window.hwnd() {
+        let hwnd = HWND(raw.0 as usize as *mut core::ffi::c_void);
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_SHOWNA);
+        }
+    }
+}
+
 fn hide_all_overlays(app: &AppHandle) {
     if let Ok(mut data) = app.state::<CaptureState>().0.lock() {
         data.is_capturing = false;
@@ -415,7 +462,12 @@ fn hide_all_overlays(app: &AppHandle) {
                     }
                 });
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_os = "windows")]
+            {
+                set_windows_overlay_alpha(&window, 0);
+                let _ = window.hide();
+            }
+            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
             {
                 let _ = window.hide();
             }
@@ -471,7 +523,18 @@ pub fn trigger_capture(app: &AppHandle, mode: &str) -> Result<Vec<CaptureMeta>, 
                 prepare_macos_hidden_render_window(&win_clone, target_frame);
             });
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
+        {
+            let _ = target_frame;
+            prepare_windows_hidden_render_window(
+                &window,
+                meta.monitor_x,
+                meta.monitor_y,
+                meta.width,
+                meta.height,
+            );
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
             let _ = target_frame;
             let _ = window.set_position(PhysicalPosition::new(
@@ -526,7 +589,21 @@ fn reveal_overlays(app: &AppHandle, screen_indices: Vec<usize>, active_screen: u
         present_all_macos_overlays_atomically(app, screen_indices, active_screen);
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        for idx in screen_indices {
+            let label = overlay_label(idx);
+            if let Some(window) = app.get_webview_window(&label) {
+                let _ = window.set_always_on_top(true);
+                set_windows_overlay_alpha(&window, 255);
+                if idx == active_screen {
+                    let _ = window.set_focus();
+                }
+            }
+        }
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         for idx in screen_indices {
             let label = overlay_label(idx);

@@ -127,24 +127,16 @@ function CaptureApp({
       setMeta(nextMeta);
       setIsActive(nextMeta.isActive);
       if (shouldReveal) {
-        const isWindows = navigator.userAgent.includes("Windows");
-        if (isWindows) {
-          // Hidden WebView2 windows on Windows suspend requestAnimationFrame;
-          // use setTimeout(0) so reveal is never stalled.
-          window.setTimeout(() => {
+        // Both macOS (alphaValue=0) and Windows (WS_EX_LAYERED alpha=0 + SW_SHOWNA)
+        // wake the compositor invisibly, so double-rAF guarantees the new BMP frame
+        // is already rasterized in GPU memory before flipping alpha to 100%.
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
             if (active) {
               void notifyOverlayReady(nextMeta.screenIndex, nextMeta.seq);
             }
-          }, 0);
-        } else {
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-              if (active) {
-                void notifyOverlayReady(nextMeta.screenIndex, nextMeta.seq);
-              }
-            });
           });
-        }
+        });
       }
     };
 

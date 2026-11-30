@@ -34,15 +34,26 @@ export const LaserOverlay: React.FC<LaserOverlayProps> = ({
   // Activate Excalidraw's native laser pointer tool and lock viewport 1:1
   useEffect(() => {
     if (!api) return;
-    api.updateScene({
-      appState: {
-        viewBackgroundColor: "transparent",
-        scrollX: 0,
-        scrollY: 0,
-      },
-    });
-    api.setActiveTool({ type: "laser", locked: true });
-    api.refresh();
+    const activateLaser = () => {
+      api.updateScene({
+        appState: {
+          viewBackgroundColor: "transparent",
+          scrollX: 0,
+          scrollY: 0,
+        },
+      });
+      api.setActiveTool({ type: "laser", locked: true });
+      api.refresh();
+    };
+
+    activateLaser();
+    // Re-apply after Excalidraw's async initializeScene completes on mount
+    const raf = requestAnimationFrame(activateLaser);
+    const timer = window.setTimeout(activateLaser, 60);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
   }, [api]);
 
   // Block wheel zooming/panning so the laser aligns 1:1 with the frozen screen
@@ -95,10 +106,21 @@ export const LaserOverlay: React.FC<LaserOverlayProps> = ({
       <div className="laser-canvas-host">
         <Excalidraw
           excalidrawAPI={(instance) => setApi(instance)}
+          onChange={(_elements, appState) => {
+            if (api && appState.activeTool.type !== "laser") {
+              api.setActiveTool({ type: "laser", locked: true });
+            }
+          }}
           initialData={{
             elements: [],
             appState: {
               viewBackgroundColor: "transparent",
+              activeTool: {
+                type: "laser",
+                customType: null,
+                locked: true,
+                lastActiveTool: null,
+              },
               scrollX: 0,
               scrollY: 0,
             },
