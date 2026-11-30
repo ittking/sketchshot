@@ -8,7 +8,7 @@ use capture::{
     capture_all_screens, crop_rgba_region, CaptureMeta, CaptureState, ScreenFrame, ScreenTarget,
 };
 use clipboard::{
-    save_png_bytes_to_desktop, save_rgba_to_desktop, write_png_bytes_to_clipboard,
+    save_png_bytes_to_dir, save_rgba_to_dir, write_png_bytes_to_clipboard,
     write_rgba_to_clipboard, write_text_to_clipboard,
 };
 use ocr::recognize_text_blocks;
@@ -462,8 +462,48 @@ fn hide_all_overlays(app: &AppHandle) {
     if let Ok(mut data) = app.state::<CaptureState>().0.lock() {
         data.is_capturing = false;
         data.selection_locked = false;
+        data.captures.clear();
+        data.ready_screens.clear();
     }
     hide_overlay_windows(app);
+}
+
+fn release_captures_if_idle(app: &AppHandle, seq: u64) {
+    if let Ok(mut data) = app.state::<CaptureState>().0.lock() {
+        if data.seq == seq && !data.is_capturing {
+            data.captures.clear();
+            data.ready_screens.clear();
+        }
+    }
+}
+
+fn resolve_desktop_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    if let Ok(dir) = app.path().desktop_dir() {
+        return Ok(dir);
+    }
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .map_err(|_| "Cannot resolve user home directory".to_string())?;
+    Ok(std::path::PathBuf::from(home).join("Desktop"))
+}
+
+fn extract_raw_png_bytes(request: &tauri::ipc::Request<'_>) -> Result<Vec<u8>, String> {
+    match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => Ok(bytes.clone()),
+        tauri::ipc::InvokeBody::Json(_) => Err("Expected raw binary PNG payload".to_string()),
+    }
+}
+
+fn parse_ipc_header<T: FromStr>(
+    request: &tauri::ipc::Request<'_>,
+    name: &str,
+) -> Result<T, String> {
+    request
+        .headers()
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.parse::<T>().ok())
+        .ok_or_else(|| format!("Missing or invalid IPC header: {name}"))
 }
 
 fn hide_overlay_windows(app: &AppHandle) {
@@ -759,43 +799,81 @@ async fn copy_region(
     width: f64,
     height: f64,
 ) -> Result<(), String> {
-    let frame = state.0.lock().map_err(|e| e.to_string())?
-        .captures.get(screen_index).filter(|frame| frame.meta.seq == seq)
-        .cloned().ok_or("Capture has ended")?;
-    dismiss_for_copy(app, seq)?;
+    let frame = state
+        .0
+        .lock()
+        .map_err(|e| e.to_string())?
+        .captures
+        .get(screen_index)
+        .filter(|frame| frame.meta.seq == seq)
+        .cloned()
+        .ok_or("Capture has ended")?;
+    dismiss_for_copy(app.clone(), seq)?;
     tauri::async_runtime::spawn_blocking(move || {
         write_rgba_to_clipboard(&frame.crop(x, y, width, height))
     })
-        .await
-        .map_err(|e| e.to_string())?
+    .await
+    .map_err(|e| e.to_string())??;
+    release_captures_if_idle(&app, seq);
+    Ok(())
 }
 
 #[tauri::command]
-fn save_region(
+async fn save_region(
     app: AppHandle,
-    state: tauri::State<CaptureState>,
+    state: tauri::State<'_, CaptureState>,
     screen_index: usize,
     x: f64,
     y: f64,
     width: f64,
     height: f64,
 ) -> Result<String, String> {
-    let cropped = crop_rgba_region(&state, screen_index, x, y, width, height)?;
-    let saved_path = save_rgba_to_desktop(&cropped)?;
+    let frame = state
+        .0
+        .lock()
+        .map_err(|e| e.to_string())?
+        .captures
+        .get(screen_index)
+        .cloned()
+        .ok_or_else(|| format!("No active screenshot for monitor #{screen_index}"))?;
+    let desktop_dir = resolve_desktop_dir(&app)?;
+    let saved_path = tauri::async_runtime::spawn_blocking(move || {
+        save_rgba_to_dir(&desktop_dir, &frame.crop(x, y, width, height))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     hide_all_overlays(&app);
     Ok(saved_path)
 }
 
 #[tauri::command]
-async fn copy_annotated_png(png_bytes: Vec<u8>) -> Result<(), String> {
+async fn copy_annotated_png(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    let png_bytes = extract_raw_png_bytes(&request)?;
+    let seq = parse_ipc_header::<u64>(&request, "x-capture-seq").ok();
     tauri::async_runtime::spawn_blocking(move || write_png_bytes_to_clipboard(&png_bytes))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+    if let Some(seq) = seq {
+        release_captures_if_idle(&app, seq);
+    }
+    Ok(())
 }
 
 #[tauri::command]
-fn save_annotated_png(app: AppHandle, png_bytes: Vec<u8>) -> Result<String, String> {
-    let saved_path = save_png_bytes_to_desktop(&png_bytes)?;
+async fn save_annotated_png(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, String> {
+    let png_bytes = extract_raw_png_bytes(&request)?;
+    let desktop_dir = resolve_desktop_dir(&app)?;
+    let saved_path = tauri::async_runtime::spawn_blocking(move || {
+        save_png_bytes_to_dir(&desktop_dir, &png_bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     hide_all_overlays(&app);
     Ok(saved_path)
 }
@@ -828,7 +906,7 @@ fn create_pin_window(
     let h = logical_height.max(40.0);
     let url = format!("index.html?pin={pin_id}&w={}&h={}", w.round() as u32, h.round() as u32);
 
-    let _window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
+    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
         .title(format!("SketchShot Pin #{pin_id}"))
         .inner_size(w, h)
         .decorations(false)
@@ -840,9 +918,18 @@ fn create_pin_window(
         .build()
         .map_err(|e| format!("Failed to create pin window: {e}"))?;
 
+    let app_for_destroy = app.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Destroyed = event {
+            if let Ok(mut store) = app_for_destroy.state::<PinState>().0.lock() {
+                store.images.remove(&pin_id);
+            }
+        }
+    });
+
     #[cfg(target_os = "macos")]
     {
-        let win_clone = _window.clone();
+        let win_clone = window.clone();
         let _ = app.run_on_main_thread(move || {
             use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
             if let Ok(ns_win_ptr) = win_clone.ns_window() {
@@ -898,10 +985,11 @@ async fn pin_region(
 async fn pin_annotated_png(
     app: AppHandle,
     pin_state: tauri::State<'_, PinState>,
-    png_bytes: Vec<u8>,
-    width: f64,
-    height: f64,
+    request: tauri::ipc::Request<'_>,
 ) -> Result<u64, String> {
+    let png_bytes = extract_raw_png_bytes(&request)?;
+    let width = parse_ipc_header::<f64>(&request, "x-pin-width")?;
+    let height = parse_ipc_header::<f64>(&request, "x-pin-height")?;
     hide_all_overlays(&app);
     create_pin_window(&app, &pin_state, png_bytes, width, height)
 }

@@ -57,27 +57,30 @@ Download the latest installer from [**GitHub Releases**](https://github.com/ittk
 - **Precision Selection**: 8-point resize handles, drag-to-move selection, `1px` / `10px` arrow-key nudging, and auto-cancel when switching to another app.
 
 ### Pure Hand-Drawn Annotations (Powered by Excalidraw)
-- **Full Sketch Toolset**: Select/Move, Hand-drawn Rectangle, Ellipse, Multi-point Bent Arrow, Multi-point Bent Line, Freehand Pen, Highlighter (with live brush width preview), Borderless Sticky Note (proportional scaling by default, hold `Shift` for free width/height), Hand-drawn Text (bundled offline Excalifont + Xiaolai CJK fonts), Auto-Increment Step Badges (`1, 2, 3...`), Mosaic Pixelation (Fine / Medium / Coarse, undoable), and Eraser.
-- **Retina 2x Export**: Composites the cropped screenshot, in-place translations, and vector hand-drawn annotations at native Retina resolution directly to the system clipboard or Desktop PNG.
+- **Full Sketch Toolset**: Select/Move, Hand-drawn Rectangle, Ellipse, Multi-point Bent Arrow, Multi-point Bent Line, Freehand Pen, Highlighter (with live brush width preview), Borderless Sticky Note (dual text/card color picker, proportional scaling by default, hold `Shift` for free width/height), Hand-drawn Text (bundled offline Excalifont + Xiaolai CJK fonts), Auto-Increment Step Badges (`1, 2, 3...`), 5-Pattern Mosaic (Pixel / Zebra / Yellow Mushroom Dots / Pastel Confetti / Sketch Hatch, Fine / Medium / Coarse, undoable), and Eraser.
+- **Per-Tool Style Memory & Live Re-Editing**: Remembers your preferred color, stroke width, and mosaic pattern independently per tool, and lets you re-edit styles of any selected element on the fly.
+- **Retina 2x Export**: Composites the cropped screenshot, in-place translations, and vector hand-drawn annotations at native Retina resolution directly to the system clipboard or Desktop PNG via native binary IPC.
+
+### Fullscreen Laser Pointer Presentation Mode
+- Press `⌘ + ⇧ + L` on macOS or `Ctrl + Shift + L` on Windows (customizable in Preferences) to freeze all displays **without any dim mask** and immediately draw fading laser trails over your screen for demos and code walkthroughs.
+- Press `Esc`, right-click, or press the shortcut again to exit cleanly.
 
 ### Pixel Magnifier & Color Picker
 - 11×11 zoomed pixel loupe with live physical coordinates and HEX color readout during selection.
-- Press **`C`** at any time while picking to copy the exact HEX color to your clipboard.
+- Press **`C`** or **Right-click** at any time while picking to copy the exact HEX color to your clipboard.
 
 ### Floating Desktop Pin Windows
 - Pin any captured or annotated region as a borderless always-on-top floating window across all desktops and fullscreen Spaces.
 - Resize the window freely by dragging its edges, zoom the image inside (`25% – 500%`) with scroll wheel / trackpad pinch without resizing the window, pan when zoomed in, reset to `100%` (`⌘ + 0`), copy (`⌘ + C`), or close via double-click / right-click / `Esc`.
 
 ### In-Place OCR & Screenshot Translation
-- **100% Local Offline OCR**: Uses native **Apple Vision Framework** on macOS (with a cross-platform OCR abstraction designed for **Windows.Media.Ocr** on Windows) to extract text and exact bounding boxes with zero extra bundle bloat.
-- **Dual Translation Engines**:
-  - **Built-in Free**: Works out of the box with zero setup.
-  - **Custom AI (OpenAI Compatible)**: Bring your own Base URL, API Key, and Model (OpenAI, DeepSeek, local Ollama, etc.) with one-click connection testing.
+- **100% Local Offline OCR**: Uses native **Apple Vision Framework** on macOS and native WinRT **Windows.Media.Ocr** on Windows to extract text and exact bounding boxes with zero extra bundle bloat.
+- **Built-in Zero-Config Translation**: Works out of the box with no API key required, with a one-click toggle in Preferences to show or hide the toolbar translation button.
 - **In-Place Overlay**: Samples each text box's perimeter background color, picks high-contrast foreground typography, and replaces original text directly in place—with one-click toggle between translated and original views.
 
 ### Native Preferences, Launch at Login & Auto-Update
 - macOS System Settings–inspired two-column Preferences window with auto-save.
-- Bilingual interface (**English** default / **简体中文**) synced across the menu bar tray, toolbar tooltips, magnifier, pin windows, and Preferences.
+- Bilingual interface (**English** / **简体中文**, auto-detected from system locale on first launch) synced across the menu bar tray, toolbar tooltips, magnifier, pin windows, and Preferences.
 - **Launch at Login** toggle and **GitHub Releases Auto-Updater** with in-app update notifications, progress bar, and one-click install & restart.
 
 ---
@@ -87,9 +90,11 @@ Download the latest installer from [**GitHub Releases**](https://github.com/ittk
 | Action | Shortcut |
 | :--- | :--- |
 | Capture Screenshot | `⌘ + ⇧ + X` / `Ctrl + Shift + X` (customizable in Preferences) |
-| Copy Color HEX (Magnifier) | `C` |
+| Fullscreen Laser Pointer | `⌘ + ⇧ + L` / `Ctrl + Shift + L` (customizable in Preferences) |
+| Copy Color HEX (Magnifier) | `C` or Right-click |
 | Copy Screenshot to Clipboard | `Enter` or Double-click selection |
 | Exit Active Tool / Cancel Capture | `Esc` (press twice to exit from a drawing tool) |
+| Delete Selected Annotation | `Backspace` / `Delete` |
 | Undo / Redo Annotation | `⌘ + Z` / `⌘ + ⇧ + Z` |
 | Nudge Selection (`1px` / `10px`) | Arrow keys / `Shift` + Arrow keys |
 | Sticky Note Free Resize | Hold `Shift` while dragging corners |
@@ -120,7 +125,7 @@ pnpm tauri build
 ---
 
 ## Tech Stack
-- **Shell & Native Core**: Tauri 2, Rust, `xcap`, `arboard`, `image`, `reqwest`, Apple Vision Framework
+- **Shell & Native Core**: Tauri 2, Rust, `xcap`, `arboard`, `image`, `reqwest`, Apple Vision Framework (macOS), WinRT `Windows.Media.Ocr` (Windows)
 - **Frontend**: React 19, TypeScript, Vite, `@excalidraw/excalidraw`
 
 ## License

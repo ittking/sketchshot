@@ -85,16 +85,19 @@ export async function saveRegion(
   });
 }
 
-export async function copyAnnotatedPng(pngBytes: Uint8Array): Promise<void> {
-  return invoke("copy_annotated_png", {
-    pngBytes: Array.from(pngBytes),
-  });
+export async function copyAnnotatedPng(
+  pngBytes: Uint8Array,
+  seq?: number
+): Promise<void> {
+  return invoke(
+    "copy_annotated_png",
+    pngBytes,
+    seq !== undefined ? { headers: { "x-capture-seq": String(seq) } } : undefined
+  );
 }
 
 export async function saveAnnotatedPng(pngBytes: Uint8Array): Promise<string> {
-  return invoke<string>("save_annotated_png", {
-    pngBytes: Array.from(pngBytes),
-  });
+  return invoke<string>("save_annotated_png", pngBytes);
 }
 
 export async function copyText(text: string): Promise<void> {
@@ -119,10 +122,11 @@ export async function pinAnnotatedPng(
   width: number,
   height: number
 ): Promise<number> {
-  return invoke<number>("pin_annotated_png", {
-    pngBytes: Array.from(pngBytes),
-    width,
-    height,
+  return invoke<number>("pin_annotated_png", pngBytes, {
+    headers: {
+      "x-pin-width": String(width),
+      "x-pin-height": String(height),
+    },
   });
 }
 

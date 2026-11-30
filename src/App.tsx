@@ -149,7 +149,7 @@ function CaptureApp({
   const handleCopy = useCallback(
     async (rect: Rect, annotatedPng: Uint8Array | null) => {
       if (annotatedPng) {
-        await copyAnnotatedPng(annotatedPng);
+        await copyAnnotatedPng(annotatedPng, meta?.seq);
       } else {
         if (!meta) throw new Error("Capture has ended");
         await copyRegion(screenIndex, meta.seq, rect);

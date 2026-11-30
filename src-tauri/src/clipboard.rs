@@ -1,7 +1,7 @@
 use arboard::{Clipboard, ImageData};
 use image::RgbaImage;
 use std::borrow::Cow;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn write_text_to_clipboard(text: &str) -> Result<(), String> {
@@ -27,23 +27,28 @@ pub fn write_rgba_to_clipboard(img: &RgbaImage) -> Result<(), String> {
         .map_err(|e| format!("Failed to write image to clipboard: {e}"))
 }
 
-fn resolve_desktop_dir() -> Result<PathBuf, String> {
-    let home = std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .map_err(|_| "Cannot resolve user home directory".to_string())?;
-    let mut path = PathBuf::from(home);
-    path.push("Desktop");
-    Ok(path)
+fn unique_screenshot_path(dir: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir)
+        .map_err(|e| format!("Failed to prepare save directory {}: {e}", dir.display()))?;
+
+    let dur = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let secs = dur.as_secs();
+    let millis = dur.subsec_millis();
+    let base = format!("SketchShot_{secs}_{millis:03}");
+
+    let mut candidate = dir.join(format!("{base}.png"));
+    let mut suffix = 1u32;
+    while candidate.exists() {
+        candidate = dir.join(format!("{base}_{suffix}.png"));
+        suffix += 1;
+    }
+    Ok(candidate)
 }
 
-pub fn save_rgba_to_desktop(img: &RgbaImage) -> Result<String, String> {
-    let mut path = resolve_desktop_dir()?;
-
-    let ts = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    path.push(format!("SketchShot_{ts}.png"));
+pub fn save_rgba_to_dir(dir: &Path, img: &RgbaImage) -> Result<String, String> {
+    let path = unique_screenshot_path(dir)?;
 
     img.save(&path)
         .map_err(|e| format!("Failed to save PNG to {}: {e}", path.display()))?;
@@ -58,14 +63,8 @@ pub fn write_png_bytes_to_clipboard(png_bytes: &[u8]) -> Result<(), String> {
     write_rgba_to_clipboard(&rgba)
 }
 
-pub fn save_png_bytes_to_desktop(png_bytes: &[u8]) -> Result<String, String> {
-    let mut path = resolve_desktop_dir()?;
-
-    let ts = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    path.push(format!("SketchShot_{ts}.png"));
+pub fn save_png_bytes_to_dir(dir: &Path, png_bytes: &[u8]) -> Result<String, String> {
+    let path = unique_screenshot_path(dir)?;
 
     std::fs::write(&path, png_bytes)
         .map_err(|e| format!("Failed to save annotated PNG to {}: {e}", path.display()))?;
