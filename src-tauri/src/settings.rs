@@ -39,7 +39,23 @@ fn default_auto_check_updates() -> bool {
 }
 
 fn default_language() -> String {
-    "en".to_string()
+    #[cfg(target_os = "windows")]
+    {
+        // A LANGID stores the primary language in its low ten bits (Chinese = 4).
+        let ui_language = unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() };
+        if ui_language & 0x03ff == 0x04 {
+            return "zh-CN".into();
+        }
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(first) = objc2_foundation::NSLocale::preferredLanguages().firstObject() {
+        if first.to_string().split(['-', '_']).next()
+            .is_some_and(|language| language.eq_ignore_ascii_case("zh"))
+        {
+            return "zh-CN".into();
+        }
+    }
+    "en".into()
 }
 
 fn default_shortcut() -> String {

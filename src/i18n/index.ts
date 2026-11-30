@@ -85,12 +85,9 @@ export interface Messages {
   labelBaseUrl: string;
   labelApiKey: string;
   labelModel: string;
-  btnTestConnection: string;
-  btnTesting: string;
   btnSave: string;
   btnSaving: string;
   statusSaved: string;
-  statusTestOk: (sample: string) => string;
   ocrPlatformNote: string;
   groupAppearance: string;
   groupAbout: string;
@@ -201,12 +198,9 @@ const en: Messages = {
   labelBaseUrl: "API Base URL",
   labelApiKey: "API Key",
   labelModel: "Model Name",
-  btnTestConnection: "Test Connection",
-  btnTesting: "Testing...",
   btnSave: "Save Settings",
   btnSaving: "Saving...",
   statusSaved: "Settings saved and applied",
-  statusTestOk: (sample) => `Connected! "Hello world" → "${sample}"`,
   ocrPlatformNote: "OCR runs 100% locally via Apple Vision (macOS) / Windows.Media.Ocr (Windows).",
   groupAppearance: "APPEARANCE & LANGUAGE",
   groupAbout: "ABOUT",
@@ -317,12 +311,9 @@ const zhCN: Messages = {
   labelBaseUrl: "API Base URL",
   labelApiKey: "API Key",
   labelModel: "模型名称",
-  btnTestConnection: "测试连接",
-  btnTesting: "测试中...",
   btnSave: "保存设置",
   btnSaving: "保存中...",
   statusSaved: "设置已保存并立即生效",
-  statusTestOk: (sample) => `连接成功！"Hello world" → "${sample}"`,
   ocrPlatformNote: "OCR 文字与坐标识别 100% 本地离线运行（macOS 原生 Vision / Windows 原生 WinRT OCR）。",
   groupAppearance: "外观与语言",
   groupAbout: "关于",
@@ -352,6 +343,11 @@ const zhCN: Messages = {
   updateInstalling: "正在安装更新并重启...",
   updateCheckFailed: "暂时无法连接到更新服务器。",
 };
+
+// Initial render while native preferences are loading.
+export function getInitialLanguage(): AppLanguage {
+  return /^zh(?:[-_]|$)/i.test(navigator.language) ? "zh-CN" : "en";
+}
 
 export function getMessages(lang: string): Messages {
   return lang === "zh-CN" ? zhCN : en;

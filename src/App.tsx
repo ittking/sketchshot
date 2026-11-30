@@ -23,6 +23,7 @@ import {
 } from "./lib/tauri-api";
 import type { CaptureMeta, Rect } from "./types/capture";
 import "./App.css";
+import { getInitialLanguage } from "./i18n";
 
 function getWindowParams(): {
   isSettings: boolean;
@@ -49,7 +50,7 @@ function getWindowParams(): {
 }
 
 function useAppPrefs(): { language: string; translationEnabled: boolean } {
-  const [language, setLanguage] = useState<string>("en");
+  const [language, setLanguage] = useState<string>(getInitialLanguage);
   const [translationEnabled, setTranslationEnabled] = useState<boolean>(true);
 
   useEffect(() => {
@@ -101,7 +102,6 @@ function CaptureApp({
   translationEnabled: boolean;
 }) {
   const [meta, setMeta] = useState<CaptureMeta | null>(null);
-  const [readySrc, setReadySrc] = useState<string | null>(null);
   const [isActive, setIsActive] = useState(false);
 
   useEffect(() => {
@@ -109,56 +109,23 @@ function CaptureApp({
     let unlistenCapture: (() => void) | null = null;
     let unlistenActive: (() => void) | null = null;
 
-    const preloadAndReveal = async (
-      nextMeta: CaptureMeta,
-      shouldReveal: boolean
-    ) => {
-      if (nextMeta.screenIndex !== screenIndex) return;
-      const src = sketchshotUrl(`/screen/${nextMeta.screenIndex}.bmp?v=${nextMeta.seq}`);
-      try {
-        const img = new Image();
-        img.src = src;
-        await img.decode();
-      } catch {
-        // Fallback: still proceed to render even if decode rejects
-      }
-      if (!active) return;
-      setReadySrc(src);
-      setMeta(nextMeta);
-      setIsActive(nextMeta.isActive);
-      if (shouldReveal) {
-        // Both macOS (alphaValue=0) and Windows (WS_EX_LAYERED alpha=0 + SW_SHOWNA)
-        // wake the compositor invisibly, so double-rAF guarantees the new BMP frame
-        // is already rasterized in GPU memory before flipping alpha to 100%.
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            if (active) {
-              void notifyOverlayReady(nextMeta.screenIndex, nextMeta.seq);
-            }
-          });
-        });
-      }
+    let latestSeq = -1;
+    const acceptCapture = (next: CaptureMeta) => {
+      if (!active || next.screenIndex !== screenIndex || next.seq <= latestSeq) return;
+      latestSeq = next.seq;
+      setMeta(next);
+      setIsActive(next.isActive);
     };
 
-    getCaptureMeta(screenIndex)
-      .then((initial) => {
-        if (active && initial) {
-          void preloadAndReveal(initial, false);
-        }
-      })
-      .catch(() => {});
-
-    onCaptureReady((nextMeta) => {
-      if (active) {
-        void preloadAndReveal(nextMeta, true);
-      }
-    }).then((fn) => {
-      if (active) {
-        unlistenCapture = fn;
-      } else {
+    onCaptureReady(acceptCapture).then(async (fn) => {
+      if (!active) {
         fn();
+        return;
       }
-    });
+      unlistenCapture = fn;
+      const initial = await getCaptureMeta(screenIndex);
+      if (initial) acceptCapture(initial);
+    }).catch(console.error);
 
     onActiveScreenChanged((activeIndex) => {
       if (active) {
@@ -184,10 +151,11 @@ function CaptureApp({
       if (annotatedPng) {
         await copyAnnotatedPng(annotatedPng);
       } else {
-        await copyRegion(screenIndex, rect);
+        if (!meta) throw new Error("Capture has ended");
+        await copyRegion(screenIndex, meta.seq, rect);
       }
     },
-    [screenIndex]
+    [screenIndex, meta]
   );
 
   const handleSave = useCallback(
@@ -224,15 +192,26 @@ function CaptureApp({
     void setSelectionLocked(locked);
   }, []);
 
-  if (!meta || !readySrc) {
+  const handleBackgroundLoad = (image: HTMLImageElement) => {
+    if (!meta) return;
+    void image.decode().then(() => {
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (image.isConnected) void notifyOverlayReady(screenIndex, meta.seq);
+      }));
+    }).catch(console.error);
+  };
+
+  if (!meta) {
     return <div className="capture-standby" />;
   }
 
+  const imageSrc = sketchshotUrl(`/screen/${screenIndex}.bmp?v=${meta.seq}`);
   if (meta.mode === "laser") {
     return (
       <LaserOverlay
         key={`laser-${screenIndex}-${meta.seq}`}
-        imageSrc={readySrc}
+        imageSrc={imageSrc}
+        onBackgroundLoad={handleBackgroundLoad}
         language={language}
         isActive={isActive}
         onRequestActivate={handleRequestActivate}
@@ -245,7 +224,8 @@ function CaptureApp({
     <SelectionOverlay
       key={`${screenIndex}-${meta.seq}`}
       meta={meta}
-      imageSrc={readySrc}
+      imageSrc={imageSrc}
+      onBackgroundLoad={handleBackgroundLoad}
       language={language}
       translationEnabled={translationEnabled}
       isActive={isActive}

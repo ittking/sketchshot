@@ -15,7 +15,8 @@ export async function composeAnnotatedPngBytes(
   meta: CaptureMeta,
   rect: Rect,
   api: ExcalidrawImperativeAPI | null,
-  translatedBlocks: TranslatedBlock[] = []
+  translatedBlocks: TranslatedBlock[] = [],
+  beforeComposite?: () => Promise<void>
 ): Promise<Uint8Array | null> {
   const allElements = api ? api.getSceneElements() : [];
   const visibleElements = allElements.filter((el) => !el.isDeleted);
@@ -24,6 +25,8 @@ export async function composeAnnotatedPngBytes(
   if (visibleElements.length === 0 && !hasTranslation) {
     return null;
   }
+
+  if (beforeComposite) await beforeComposite();
 
   const scaleX = meta.width / Math.max(1, meta.logicalWidth);
   const scaleY = meta.height / Math.max(1, meta.logicalHeight);

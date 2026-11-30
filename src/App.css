@@ -1166,19 +1166,6 @@ body .sketch-canvas-host .excalidraw header {
   color: #6c5ce7;
 }
 
-.mac-test-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 2px;
-}
-
-.mac-status-slot {
-  flex: 1;
-  min-width: 0;
-}
-
 .mac-floating-status {
   margin-top: 14px;
   padding-left: 12px;
@@ -1316,7 +1303,7 @@ body .sketch-canvas-host .excalidraw header {
 }
 
 .mac-update-notes {
-  margin-top: 4px;
+  overflow-wrap: anywhere;
   font-size: 11.5px;
   color: #52525b;
   line-height: 1.45;

@@ -1,7 +1,7 @@
 use image::RgbaImage;
 use serde::Serialize;
 use std::collections::HashSet;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use xcap::Monitor;
 
@@ -45,7 +45,7 @@ pub struct ScreenCapture {
 }
 
 pub struct CaptureData {
-    pub captures: Vec<ScreenCapture>,
+    pub captures: Vec<Arc<ScreenCapture>>,
     pub active_screen: usize,
     pub selection_locked: bool,
     pub is_capturing: bool,
@@ -249,7 +249,7 @@ pub fn capture_all_screens(
         .0
         .lock()
         .map_err(|_| "Failed to lock capture state".to_string())?;
-    data.captures = new_captures;
+    data.captures = new_captures.into_iter().map(Arc::new).collect();
     data.active_screen = active_screen.min(metas.len().saturating_sub(1));
     data.selection_locked = false;
     data.is_capturing = true;
@@ -278,26 +278,31 @@ pub fn crop_rgba_region(
         .get(screen_index)
         .ok_or_else(|| format!("No active screenshot for monitor #{screen_index}"))?;
 
-    let rgba = &cap.rgba_image;
-    let meta = &cap.meta;
+    Ok(cap.crop(logical_x, logical_y, logical_w, logical_h))
+}
 
-    let img_w = rgba.width();
-    let img_h = rgba.height();
-    let scale_x = (img_w as f64) / meta.logical_width.max(1.0);
-    let scale_y = (img_h as f64) / meta.logical_height.max(1.0);
+impl ScreenCapture {
+    pub fn crop(&self, logical_x: f64, logical_y: f64, logical_w: f64, logical_h: f64) -> RgbaImage {
+        let rgba = &self.rgba_image;
+        let meta = &self.meta;
 
-    let px = (logical_x * scale_x)
-        .round()
-        .clamp(0.0, (img_w.saturating_sub(1)) as f64) as u32;
-    let py = (logical_y * scale_y)
-        .round()
-        .clamp(0.0, (img_h.saturating_sub(1)) as f64) as u32;
-    let pw = (logical_w * scale_x).round().max(1.0) as u32;
-    let ph = (logical_h * scale_y).round().max(1.0) as u32;
+        let img_w = rgba.width();
+        let img_h = rgba.height();
+        let scale_x = (img_w as f64) / meta.logical_width.max(1.0);
+        let scale_y = (img_h as f64) / meta.logical_height.max(1.0);
 
-    let clamped_w = pw.min(img_w.saturating_sub(px)).max(1);
-    let clamped_h = ph.min(img_h.saturating_sub(py)).max(1);
+        let px = (logical_x * scale_x)
+            .round()
+            .clamp(0.0, (img_w.saturating_sub(1)) as f64) as u32;
+        let py = (logical_y * scale_y)
+            .round()
+            .clamp(0.0, (img_h.saturating_sub(1)) as f64) as u32;
+        let pw = (logical_w * scale_x).round().max(1.0) as u32;
+        let ph = (logical_h * scale_y).round().max(1.0) as u32;
 
-    let cropped = image::imageops::crop_imm(rgba, px, py, clamped_w, clamped_h).to_image();
-    Ok(cropped)
+        let clamped_w = pw.min(img_w.saturating_sub(px)).max(1);
+        let clamped_h = ph.min(img_h.saturating_sub(py)).max(1);
+
+        image::imageops::crop_imm(rgba, px, py, clamped_w, clamped_h).to_image()
+    }
 }

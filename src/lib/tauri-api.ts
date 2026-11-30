@@ -49,12 +49,22 @@ export async function cancelCapture(): Promise<void> {
   return invoke("cancel_capture");
 }
 
+export function dismissForCopy(seq: number): Promise<void> {
+  return invoke("dismiss_for_copy", { seq });
+}
+
+export function restoreAfterCopyError(seq: number): Promise<void> {
+  return invoke("restore_after_copy_error", { seq });
+}
+
 export async function copyRegion(
   screenIndex: number,
+  seq: number,
   rect: Rect
 ): Promise<void> {
   return invoke("copy_region", {
     screenIndex,
+    seq,
     x: rect.x,
     y: rect.y,
     width: rect.width,

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { getMessages } from "../i18n";
 import { composeAnnotatedPngBytes } from "../lib/excalidraw-export";
-import { copyText, translateRegion } from "../lib/tauri-api";
+import { copyText, dismissForCopy, restoreAfterCopyError, translateRegion } from "../lib/tauri-api";
 import { renderTranslationOverlayCanvas } from "../lib/translation-overlay";
 import type {
   AnnotationStyle,
@@ -18,6 +18,7 @@ import { SketchCanvas, type SketchCanvasHandle } from "./SketchCanvas";
 interface SelectionOverlayProps {
   meta: CaptureMeta;
   imageSrc: string;
+  onBackgroundLoad: (image: HTMLImageElement) => void;
   language: string;
   translationEnabled: boolean;
   isActive: boolean;
@@ -140,6 +141,7 @@ function isEditingTextInput(): boolean {
 export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   meta,
   imageSrc,
+  onBackgroundLoad,
   language,
   translationEnabled,
   isActive,
@@ -298,7 +300,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   );
 
   const exportWithAnnotations = useCallback(
-    async (target: Rect): Promise<Uint8Array | null> => {
+    async (target: Rect, beforeComposite?: () => Promise<void>): Promise<Uint8Array | null> => {
       const bgImg = bgImageRef.current;
       const api = sketchRef.current?.getApi() ?? null;
       if (!bgImg) return null;
@@ -307,7 +309,8 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
         meta,
         target,
         api,
-        showTranslation ? translatedBlocks : []
+        showTranslation ? translatedBlocks : [],
+        beforeComposite
       );
     },
     [meta, showTranslation, translatedBlocks]
@@ -358,16 +361,14 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     setBusy(true);
     setErrorMsg(null);
     try {
-      const annotatedPng = await exportWithAnnotations(target);
-      setRect(null);
-      setActiveTool(null);
+      const annotatedPng = await exportWithAnnotations(target, () => dismissForCopy(meta.seq));
       await onCopy(target, annotatedPng);
     } catch (err) {
-      setRect(target);
       setErrorMsg(String(err));
       setBusy(false);
+      await restoreAfterCopyError(meta.seq);
     }
-  }, [rect, busy, exportWithAnnotations, onCopy]);
+  }, [rect, busy, exportWithAnnotations, onCopy, meta.seq]);
 
   const handleSave = useCallback(async () => {
     if (!rect || rect.width < MIN_SIZE || rect.height < MIN_SIZE || busy) return;
@@ -659,6 +660,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
         ref={bgImageRef}
         className="capture-bg"
         src={imageSrc}
+        onLoad={(event) => onBackgroundLoad(event.currentTarget)}
         crossOrigin="anonymous"
         alt=""
         draggable={false}

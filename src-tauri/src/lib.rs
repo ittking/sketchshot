@@ -205,6 +205,23 @@ fn ensure_overlay_window(
         .build()
         .map_err(|e| format!("Failed to create overlay window {label}: {e}"))?;
 
+    #[cfg(target_os = "windows")]
+    if let Ok(raw) = window.hwnd() {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
+
+        // The frozen frame must replace the desktop without a native show/hide animation.
+        let disabled = 1i32;
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                HWND(raw.0.cast()),
+                DWMWA_TRANSITIONS_FORCEDISABLED,
+                (&disabled as *const i32).cast(),
+                std::mem::size_of_val(&disabled) as u32,
+            );
+        }
+    }
+
     #[cfg(target_os = "macos")]
     {
         let win_clone = window.clone();
@@ -446,6 +463,10 @@ fn hide_all_overlays(app: &AppHandle) {
         data.is_capturing = false;
         data.selection_locked = false;
     }
+    hide_overlay_windows(app);
+}
+
+fn hide_overlay_windows(app: &AppHandle) {
     for (label, window) in app.webview_windows() {
         if label.starts_with("overlay-") {
             #[cfg(target_os = "macos")]
@@ -551,9 +572,8 @@ pub fn trigger_capture(app: &AppHandle, mode: &str) -> Result<Vec<CaptureMeta>, 
     #[cfg(target_os = "macos")]
     start_macos_capture_tracker(app.clone());
 
-    // On Windows/Linux, add a 300ms safety fallback so a throttled hidden WebView2
-    // can never leave the overlay stuck invisible.
-    #[cfg(not(target_os = "macos"))]
+    // Other backends keep the window hidden until reveal, which can suspend rendering.
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         if let Some(first) = metas.first() {
             let expected_seq = first.seq;
@@ -594,11 +614,11 @@ fn reveal_overlays(app: &AppHandle, screen_indices: Vec<usize>, active_screen: u
         for idx in screen_indices {
             let label = overlay_label(idx);
             if let Some(window) = app.get_webview_window(&label) {
-                let _ = window.set_always_on_top(true);
-                set_windows_overlay_alpha(&window, 255);
                 if idx == active_screen {
                     let _ = window.set_focus();
+                    let _ = window.as_ref().set_focus();
                 }
+                set_windows_overlay_alpha(&window, 255);
             }
         }
     }
@@ -692,19 +712,62 @@ fn cancel_capture(app: AppHandle) {
 }
 
 #[tauri::command]
-fn copy_region(
+fn dismiss_for_copy(app: AppHandle, seq: u64) -> Result<(), String> {
+    let state = app.state::<CaptureState>();
+    let mut data = state.0.lock().map_err(|e| e.to_string())?;
+    if data.seq != seq || !data.is_capturing {
+        return Err("Capture has ended".into());
+    }
+    data.is_capturing = false;
+    data.selection_locked = false;
+    drop(data);
+    hide_overlay_windows(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn restore_after_copy_error(app: AppHandle, seq: u64) -> Result<(), String> {
+    let state = app.state::<CaptureState>();
+    let mut data = state.0.lock().map_err(|e| e.to_string())?;
+    if data.seq != seq || data.is_capturing {
+        return Ok(());
+    }
+    data.is_capturing = true;
+    data.selection_locked = true;
+    let active = data.active_screen;
+    let screens: Vec<_> = data.captures.iter().map(|c| c.meta.screen_index).collect();
+    drop(data);
+    for idx in &screens {
+        if let Some(window) = app.get_webview_window(&overlay_label(*idx)) {
+            window.show().map_err(|e| e.to_string())?;
+        }
+    }
+    reveal_overlays(&app, screens, active);
+    #[cfg(target_os = "macos")]
+    start_macos_capture_tracker(app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn copy_region(
     app: AppHandle,
-    state: tauri::State<CaptureState>,
+    state: tauri::State<'_, CaptureState>,
+    seq: u64,
     screen_index: usize,
     x: f64,
     y: f64,
     width: f64,
     height: f64,
 ) -> Result<(), String> {
-    let cropped = crop_rgba_region(&state, screen_index, x, y, width, height)?;
-    write_rgba_to_clipboard(&cropped)?;
-    hide_all_overlays(&app);
-    Ok(())
+    let frame = state.0.lock().map_err(|e| e.to_string())?
+        .captures.get(screen_index).filter(|frame| frame.meta.seq == seq)
+        .cloned().ok_or("Capture has ended")?;
+    dismiss_for_copy(app, seq)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        write_rgba_to_clipboard(&frame.crop(x, y, width, height))
+    })
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -724,10 +787,10 @@ fn save_region(
 }
 
 #[tauri::command]
-fn copy_annotated_png(app: AppHandle, png_bytes: Vec<u8>) -> Result<(), String> {
-    write_png_bytes_to_clipboard(&png_bytes)?;
-    hide_all_overlays(&app);
-    Ok(())
+async fn copy_annotated_png(png_bytes: Vec<u8>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || write_png_bytes_to_clipboard(&png_bytes))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1516,6 +1579,8 @@ pub fn run() {
             set_selection_locked,
             get_capture_meta,
             cancel_capture,
+            dismiss_for_copy,
+            restore_after_copy_error,
             copy_region,
             save_region,
             copy_annotated_png,

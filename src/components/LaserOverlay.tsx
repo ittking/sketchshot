@@ -6,6 +6,7 @@ import { getMessages } from "../i18n";
 
 interface LaserOverlayProps {
   imageSrc: string;
+  onBackgroundLoad: (image: HTMLImageElement) => void;
   language: string;
   isActive: boolean;
   onRequestActivate: () => void;
@@ -14,6 +15,7 @@ interface LaserOverlayProps {
 
 export const LaserOverlay: React.FC<LaserOverlayProps> = ({
   imageSrc,
+  onBackgroundLoad,
   language,
   isActive,
   onRequestActivate,
@@ -98,6 +100,7 @@ export const LaserOverlay: React.FC<LaserOverlayProps> = ({
       <img
         className="capture-bg"
         src={imageSrc}
+        onLoad={(event) => onBackgroundLoad(event.currentTarget)}
         crossOrigin="anonymous"
         alt=""
         draggable={false}

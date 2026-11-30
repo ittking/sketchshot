@@ -8,7 +8,7 @@ import {
   RefreshCw,
   RotateCcw,
 } from "lucide-react";
-import { getMessages } from "../i18n";
+import { getInitialLanguage, getMessages } from "../i18n";
 import {
   checkForUpdate,
   getAppVersion,
@@ -20,7 +20,6 @@ import {
   onUpdateAvailable,
   onUpdateDownloadFinished,
   onUpdateDownloadProgress,
-  testTranslation,
   updateSettings,
 } from "../lib/tauri-api";
 import type { AppSettings, UpdateInfo, UpdateProgress } from "../types/capture";
@@ -91,17 +90,16 @@ function keyEventToTauriShortcut(e: KeyboardEvent): string | null {
 export const SettingsWindow: React.FC = () => {
   const [tab, setTab] = useState<PrefsTab>("general");
   const [appVersion, setAppVersion] = useState("0.1.0");
-  const [settings, setSettings] = useState<AppSettings>({
-    language: "en",
+  const [settings, setSettings] = useState<AppSettings>(() => ({
+    language: getInitialLanguage(),
     captureShortcut: DEFAULT_SHORTCUT,
     laserShortcut: DEFAULT_LASER_SHORTCUT,
     translationEnabled: true,
     targetLanguage: "zh-CN",
     launchAtLogin: false,
     autoCheckUpdates: true,
-  });
+  }));
   const [recordingTarget, setRecordingTarget] = useState<"capture" | "laser" | null>(null);
-  const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
@@ -235,20 +233,6 @@ export const SettingsWindow: React.FC = () => {
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [recordingTarget, settings, persistSettings]);
-
-  const handleTest = async () => {
-    setTesting(true);
-    setStatus(null);
-    try {
-      await persistSettings(settings, false);
-      const sample = await testTranslation(settings);
-      setStatus({ kind: "ok", text: t.statusTestOk(sample) });
-    } catch (err) {
-      setStatus({ kind: "err", text: String(err) });
-    } finally {
-      setTesting(false);
-    }
-  };
 
   const navItems: Array<{ id: PrefsTab; icon: React.FC<{ size?: number }>; label: string }> = [
     { id: "general", icon: Globe, label: t.sectionGeneral },
@@ -408,13 +392,8 @@ export const SettingsWindow: React.FC = () => {
                 {updateInfo?.available && updateInfo.version && (
                   <div className="mac-update-card">
                     <div className="mac-update-card-top">
-                      <div>
-                        <div className="mac-update-title">
-                          {t.updateAvailableTitle(updateInfo.version)}
-                        </div>
-                        {updateInfo.notes && (
-                          <div className="mac-update-notes">{updateInfo.notes}</div>
-                        )}
+                      <div className="mac-update-title">
+                        {t.updateAvailableTitle(updateInfo.version)}
                       </div>
                       <button
                         type="button"
@@ -430,6 +409,10 @@ export const SettingsWindow: React.FC = () => {
                         </span>
                       </button>
                     </div>
+
+                    {updateInfo.notes && (
+                      <div className="mac-update-notes">{updateInfo.notes}</div>
+                    )}
 
                     {installingUpdate && (
                       <div className="mac-update-progress-wrap">
@@ -679,34 +662,10 @@ export const SettingsWindow: React.FC = () => {
               <p className="mac-section-foot">{t.ocrPlatformNote}</p>
             </div>
 
-            {settings.translationEnabled && (
-              <div className="mac-test-bar">
-                <div className="mac-status-slot">
-                  {status && (
-                    <span
-                      className={`mac-status ${
-                        status.kind === "ok" ? "mac-status--ok" : "mac-status--err"
-                      }`}
-                    >
-                      {status.kind === "ok" && <Check size={13} />}
-                      <span>{status.text}</span>
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className="mac-action-btn"
-                  disabled={testing}
-                  onClick={() => void handleTest()}
-                >
-                  {testing ? t.btnTesting : t.btnTestConnection}
-                </button>
-              </div>
-            )}
           </div>
         )}
 
-        {tab !== "translation" && status && (
+        {status && (
           <div className="mac-floating-status">
             <span
               className={`mac-status ${
