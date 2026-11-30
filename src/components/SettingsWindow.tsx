@@ -28,6 +28,7 @@ import type { AppSettings, UpdateInfo, UpdateProgress } from "../types/capture";
 type PrefsTab = "general" | "shortcuts" | "translation";
 
 const DEFAULT_SHORTCUT = "CommandOrControl+Shift+X";
+const DEFAULT_LASER_SHORTCUT = "CommandOrControl+Shift+L";
 
 const TARGET_LANGUAGES = [
   { code: "zh-CN", label: "简体中文 (Chinese Simplified)" },
@@ -93,12 +94,13 @@ export const SettingsWindow: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>({
     language: "en",
     captureShortcut: DEFAULT_SHORTCUT,
+    laserShortcut: DEFAULT_LASER_SHORTCUT,
     translationEnabled: true,
     targetLanguage: "zh-CN",
     launchAtLogin: false,
     autoCheckUpdates: true,
   });
-  const [recording, setRecording] = useState(false);
+  const [recordingTarget, setRecordingTarget] = useState<"capture" | "laser" | null>(null);
   const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -211,23 +213,28 @@ export const SettingsWindow: React.FC = () => {
 
   // Capture key combination while recording shortcut and auto-save immediately
   useEffect(() => {
-    if (!recording) return;
+    if (!recordingTarget) return;
     const onKeyDown = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
       if (e.key === "Escape") {
-        setRecording(false);
+        setRecordingTarget(null);
         return;
       }
       const combo = keyEventToTauriShortcut(e);
       if (combo) {
-        setRecording(false);
-        void persistSettings({ ...settings, captureShortcut: combo }, true);
+        const target = recordingTarget;
+        setRecordingTarget(null);
+        if (target === "laser") {
+          void persistSettings({ ...settings, laserShortcut: combo }, true);
+        } else {
+          void persistSettings({ ...settings, captureShortcut: combo }, true);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [recording, settings, persistSettings]);
+  }, [recordingTarget, settings, persistSettings]);
 
   const handleTest = async () => {
     setTesting(true);
@@ -250,6 +257,7 @@ export const SettingsWindow: React.FC = () => {
   ];
 
   const keycaps = shortcutToKeycaps(settings.captureShortcut);
+  const laserKeycaps = shortcutToKeycaps(settings.laserShortcut || DEFAULT_LASER_SHORTCUT);
 
   return (
     <div className="mac-prefs">
@@ -270,7 +278,7 @@ export const SettingsWindow: React.FC = () => {
               type="button"
               className={`mac-nav-item ${tab === id ? "mac-nav-item--active" : ""}`}
               onClick={() => {
-                setRecording(false);
+                setRecordingTarget(null);
                 setStatus(null);
                 setTab(id);
               }}
@@ -494,11 +502,15 @@ export const SettingsWindow: React.FC = () => {
                   <div className="mac-shortcut-right">
                     <button
                       type="button"
-                      className={`mac-recorder ${recording ? "mac-recorder--active" : ""}`}
-                      onClick={() => setRecording((r) => !r)}
+                      className={`mac-recorder ${
+                        recordingTarget === "capture" ? "mac-recorder--active" : ""
+                      }`}
+                      onClick={() =>
+                        setRecordingTarget((r) => (r === "capture" ? null : "capture"))
+                      }
                       title={t.shortcutClickToRecord}
                     >
-                      {recording ? (
+                      {recordingTarget === "capture" ? (
                         <span className="mac-recorder-prompt">{t.shortcutRecording}</span>
                       ) : (
                         <span className="mac-keycaps">
@@ -515,9 +527,51 @@ export const SettingsWindow: React.FC = () => {
                       className="mac-mini-btn"
                       title={t.shortcutResetDefault}
                       onClick={() => {
-                        setRecording(false);
+                        setRecordingTarget(null);
                         void persistSettings(
                           { ...settings, captureShortcut: DEFAULT_SHORTCUT },
+                          true
+                        );
+                      }}
+                    >
+                      <RotateCcw size={13} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mac-row">
+                  <span className="mac-row-label">{t.labelLaserShortcut}</span>
+                  <div className="mac-shortcut-right">
+                    <button
+                      type="button"
+                      className={`mac-recorder ${
+                        recordingTarget === "laser" ? "mac-recorder--active" : ""
+                      }`}
+                      onClick={() =>
+                        setRecordingTarget((r) => (r === "laser" ? null : "laser"))
+                      }
+                      title={t.shortcutClickToRecord}
+                    >
+                      {recordingTarget === "laser" ? (
+                        <span className="mac-recorder-prompt">{t.shortcutRecording}</span>
+                      ) : (
+                        <span className="mac-keycaps">
+                          {laserKeycaps.map((k, i) => (
+                            <kbd key={`${k}-${i}`} className="mac-kbd">
+                              {k}
+                            </kbd>
+                          ))}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="mac-mini-btn"
+                      title={t.shortcutResetDefault}
+                      onClick={() => {
+                        setRecordingTarget(null);
+                        void persistSettings(
+                          { ...settings, laserShortcut: DEFAULT_LASER_SHORTCUT },
                           true
                         );
                       }}

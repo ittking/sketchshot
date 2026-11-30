@@ -1,5 +1,6 @@
 export interface CaptureMeta {
   seq: number;
+  mode: "capture" | "laser" | string;
   screenIndex: number;
   isActive: boolean;
   width: number;
@@ -53,6 +54,7 @@ export interface AnnotationStyle {
 export interface AppSettings {
   language: string;
   captureShortcut: string;
+  laserShortcut: string;
   translationEnabled: boolean;
   targetLanguage: string;
   launchAtLogin: boolean;

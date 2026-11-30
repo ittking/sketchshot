@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 
 pub const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+X";
+pub const DEFAULT_LASER_SHORTCUT: &str = "CommandOrControl+Shift+L";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -13,6 +14,8 @@ pub struct AppSettings {
     pub language: String,
     #[serde(default = "default_shortcut")]
     pub capture_shortcut: String,
+    #[serde(default = "default_laser_shortcut")]
+    pub laser_shortcut: String,
     #[serde(default = "default_translation_enabled")]
     pub translation_enabled: bool,
     #[serde(default = "default_target_language")]
@@ -21,6 +24,10 @@ pub struct AppSettings {
     pub launch_at_login: bool,
     #[serde(default = "default_auto_check_updates")]
     pub auto_check_updates: bool,
+}
+
+fn default_laser_shortcut() -> String {
+    DEFAULT_LASER_SHORTCUT.to_string()
 }
 
 fn default_translation_enabled() -> bool {
@@ -48,6 +55,7 @@ impl Default for AppSettings {
         Self {
             language: default_language(),
             capture_shortcut: default_shortcut(),
+            laser_shortcut: default_laser_shortcut(),
             translation_enabled: default_translation_enabled(),
             target_language: default_target_language(),
             launch_at_login: false,

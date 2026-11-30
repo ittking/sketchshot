@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { LaserOverlay } from "./components/LaserOverlay";
 import { PinWindow } from "./components/PinWindow";
 import { SelectionOverlay } from "./components/SelectionOverlay";
 import { SettingsWindow } from "./components/SettingsWindow";
@@ -233,6 +234,19 @@ function CaptureApp({
 
   if (!meta || !readySrc) {
     return <div className="capture-standby" />;
+  }
+
+  if (meta.mode === "laser") {
+    return (
+      <LaserOverlay
+        key={`laser-${screenIndex}-${meta.seq}`}
+        imageSrc={readySrc}
+        language={language}
+        isActive={isActive}
+        onRequestActivate={handleRequestActivate}
+        onCancel={handleCancel}
+      />
+    );
   }
 
   return (

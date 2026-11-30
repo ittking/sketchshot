@@ -25,6 +25,7 @@ pub struct ScreenTarget {
 #[serde(rename_all = "camelCase")]
 pub struct CaptureMeta {
     pub seq: u64,
+    pub mode: String,
     pub screen_index: usize,
     pub is_active: bool,
     pub width: u32,
@@ -48,6 +49,7 @@ pub struct CaptureData {
     pub active_screen: usize,
     pub selection_locked: bool,
     pub is_capturing: bool,
+    pub mode: String,
     pub seq: u64,
     pub ready_screens: HashSet<usize>,
     pub revealed: bool,
@@ -63,6 +65,7 @@ impl Default for CaptureState {
             active_screen: 0,
             selection_locked: false,
             is_capturing: false,
+            mode: "capture".to_string(),
             seq: 0,
             ready_screens: HashSet::new(),
             revealed: false,
@@ -115,6 +118,7 @@ fn encode_fast_bmp(rgba: &RgbaImage) -> Vec<u8> {
 fn capture_one_target(
     target: ScreenTarget,
     next_seq: u64,
+    mode: &str,
     active_screen: usize,
 ) -> Result<ScreenCapture, String> {
     let monitor = Monitor::from_point(target.cg_center_x, target.cg_center_y)
@@ -139,6 +143,7 @@ fn capture_one_target(
 
     let meta = CaptureMeta {
         seq: next_seq,
+        mode: mode.to_string(),
         screen_index: target.screen_index,
         is_active: target.screen_index == active_screen,
         width,
@@ -162,6 +167,7 @@ pub fn capture_all_screens(
     state: &CaptureState,
     targets: &[ScreenTarget],
     active_screen: usize,
+    mode: &str,
 ) -> Result<Vec<CaptureMeta>, String> {
     let next_seq = {
         let mut data = state
@@ -178,7 +184,7 @@ pub fn capture_all_screens(
             let handles: Vec<_> = targets
                 .iter()
                 .copied()
-                .map(|t| s.spawn(move || capture_one_target(t, next_seq, active_screen)))
+                .map(|t| s.spawn(move || capture_one_target(t, next_seq, mode, active_screen)))
                 .collect();
 
             let mut results = Vec::with_capacity(handles.len());
@@ -214,6 +220,7 @@ pub fn capture_all_screens(
 
             let meta = CaptureMeta {
                 seq: next_seq,
+                mode: mode.to_string(),
                 screen_index: idx,
                 is_active: idx == active_screen,
                 width,
@@ -246,6 +253,7 @@ pub fn capture_all_screens(
     data.active_screen = active_screen.min(metas.len().saturating_sub(1));
     data.selection_locked = false;
     data.is_capturing = true;
+    data.mode = mode.to_string();
     data.ready_screens.clear();
     data.revealed = false;
 

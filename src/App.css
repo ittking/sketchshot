@@ -1398,3 +1398,75 @@ body .sketch-canvas-host .excalidraw header {
 .mac-spin {
   animation: macSpin 0.9s linear infinite;
 }
+
+/* Fullscreen Mask-Free Laser Pointer Mode */
+.laser-root {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.laser-canvas-host {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+
+.laser-canvas-host .excalidraw,
+.laser-canvas-host .excalidraw-container,
+.laser-canvas-host .excalidraw__canvas,
+.laser-canvas-host .excalidraw .layer-ui__wrapper,
+.laser-canvas-host .excalidraw .App-menu_top,
+.laser-canvas-host .excalidraw .App-menu_bottom {
+  background: transparent !important;
+}
+
+.laser-canvas-host .excalidraw .layer-ui__wrapper,
+.laser-canvas-host .excalidraw .App-toolbar-content,
+.laser-canvas-host .excalidraw .App-bottom-bar,
+.laser-canvas-host .excalidraw .Island,
+.laser-canvas-host .excalidraw .HintViewer,
+.laser-canvas-host .excalidraw .welcome-screen-center,
+.laser-canvas-host .excalidraw .welcome-screen-decor,
+.laser-canvas-host .excalidraw footer {
+  display: none !important;
+}
+
+.laser-hint {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  pointer-events: none;
+  z-index: 20;
+  opacity: 1;
+  transition: opacity 420ms ease;
+}
+
+.laser-hint--hidden {
+  opacity: 0;
+}
+
+.laser-hint-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4d4f;
+  box-shadow: 0 0 8px rgba(255, 77, 79, 0.9);
+}

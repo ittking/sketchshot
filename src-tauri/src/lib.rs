@@ -15,9 +15,10 @@ use ocr::recognize_text_blocks;
 use serde::Serialize;
 use settings::{
     format_shortcut_badge, load_settings_from_disk, save_settings_to_disk, AppSettings,
-    SettingsState, DEFAULT_SHORTCUT,
+    SettingsState, DEFAULT_LASER_SHORTCUT, DEFAULT_SHORTCUT,
 };
 use std::collections::HashMap;
+use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -30,7 +31,7 @@ use tauri::{
 #[cfg(not(target_os = "macos"))]
 use tauri::{PhysicalPosition, PhysicalSize};
 use tauri_plugin_autostart::ManagerExt as AutostartExt;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_updater::UpdaterExt;
 use translate::{test_translation_settings, translate_ocr_blocks, TranslatedBlock};
 
@@ -422,9 +423,9 @@ fn hide_all_overlays(app: &AppHandle) {
     }
 }
 
-pub fn trigger_capture(app: &AppHandle) -> Result<Vec<CaptureMeta>, String> {
-    // 250ms debounce to prevent duplicate shortcut triggers
-    {
+pub fn trigger_capture(app: &AppHandle, mode: &str) -> Result<Vec<CaptureMeta>, String> {
+    // 250ms debounce to prevent duplicate shortcut triggers; also toggle off if pressing laser shortcut while already in laser mode
+    let should_toggle_off = {
         let state = app.state::<CaptureState>();
         let mut data = state
             .0
@@ -437,6 +438,12 @@ pub fn trigger_capture(app: &AppHandle) -> Result<Vec<CaptureMeta>, String> {
             }
         }
         data.last_trigger = Some(now);
+        mode == "laser" && data.is_capturing && data.mode == "laser"
+    };
+
+    if should_toggle_off {
+        hide_all_overlays(app);
+        return Ok(Vec::new());
     }
 
     hide_all_overlays(app);
@@ -448,7 +455,7 @@ pub fn trigger_capture(app: &AppHandle) -> Result<Vec<CaptureMeta>, String> {
     let (targets, active_screen): (Vec<ScreenTarget>, usize) = (Vec::new(), 0);
 
     let state = app.state::<CaptureState>();
-    let metas = capture_all_screens(&state, &targets, active_screen)?;
+    let metas = capture_all_screens(&state, &targets, active_screen, mode)?;
 
     for meta in &metas {
         let target_frame = targets
@@ -583,7 +590,7 @@ fn set_selection_locked(state: tauri::State<CaptureState>, locked: bool) -> Resu
 
 #[tauri::command]
 fn start_capture(app: AppHandle) -> Result<Vec<CaptureMeta>, String> {
-    trigger_capture(&app)
+    trigger_capture(&app, "capture")
 }
 
 #[tauri::command]
@@ -793,12 +800,18 @@ fn close_pin_window(
 
 fn build_tray_menu(app: &AppHandle, settings: &AppSettings) -> Result<Menu<tauri::Wry>, String> {
     let badge = format_shortcut_badge(&settings.capture_shortcut);
+    let laser_badge = format_shortcut_badge(&settings.laser_shortcut);
     let is_zh = settings.language == "zh-CN";
 
     let capture_label = if is_zh {
         format!("开始截图 ({badge})")
     } else {
         format!("Capture Screenshot ({badge})")
+    };
+    let laser_label = if is_zh {
+        format!("激光笔演示 ({laser_badge})")
+    } else {
+        format!("Laser Pointer ({laser_badge})")
     };
     let settings_label = if is_zh {
         "偏好设置..."
@@ -818,6 +831,8 @@ fn build_tray_menu(app: &AppHandle, settings: &AppSettings) -> Result<Menu<tauri
 
     let capture_item = MenuItem::with_id(app, "capture", capture_label, true, None::<&str>)
         .map_err(|e| e.to_string())?;
+    let laser_item = MenuItem::with_id(app, "laser", laser_label, true, None::<&str>)
+        .map_err(|e| e.to_string())?;
     let settings_item = MenuItem::with_id(app, "settings", settings_label, true, None::<&str>)
         .map_err(|e| e.to_string())?;
     let check_updates_item =
@@ -828,7 +843,13 @@ fn build_tray_menu(app: &AppHandle, settings: &AppSettings) -> Result<Menu<tauri
 
     Menu::with_items(
         app,
-        &[&capture_item, &settings_item, &check_updates_item, &quit_item],
+        &[
+            &capture_item,
+            &laser_item,
+            &settings_item,
+            &check_updates_item,
+            &quit_item,
+        ],
     )
     .map_err(|e| e.to_string())
 }
@@ -908,15 +929,32 @@ fn open_settings_window_internal(app: &AppHandle, check_update: bool) -> Result<
     Ok(())
 }
 
-fn apply_capture_shortcut(app: &AppHandle, prev: &str, next: &str) -> Result<(), String> {
-    let trimmed = next.trim();
-    if trimmed.is_empty() {
+fn apply_shortcuts(
+    app: &AppHandle,
+    prev_capture: &str,
+    prev_laser: &str,
+    next_capture: &str,
+    next_laser: &str,
+) -> Result<(), String> {
+    let cap = next_capture.trim();
+    let laser = next_laser.trim();
+    if cap.is_empty() || laser.is_empty() {
         return Err("Shortcut cannot be empty".to_string());
     }
+    if cap.eq_ignore_ascii_case(laser) {
+        return Err("Capture and Laser shortcuts cannot be the same".to_string());
+    }
     let _ = app.global_shortcut().unregister_all();
-    if let Err(err) = app.global_shortcut().register(trimmed) {
-        let _ = app.global_shortcut().register(prev);
-        return Err(format!("Failed to register shortcut '{trimmed}': {err}"));
+    if let Err(err) = app.global_shortcut().register(cap) {
+        let _ = app.global_shortcut().register(prev_capture);
+        let _ = app.global_shortcut().register(prev_laser);
+        return Err(format!("Failed to register capture shortcut '{cap}': {err}"));
+    }
+    if let Err(err) = app.global_shortcut().register(laser) {
+        let _ = app.global_shortcut().unregister_all();
+        let _ = app.global_shortcut().register(prev_capture);
+        let _ = app.global_shortcut().register(prev_laser);
+        return Err(format!("Failed to register laser shortcut '{laser}': {err}"));
     }
     Ok(())
 }
@@ -1071,16 +1109,26 @@ fn update_settings(
     state: tauri::State<SettingsState>,
     next_settings: AppSettings,
 ) -> Result<AppSettings, String> {
-    let (prev_shortcut, prev_autostart) = {
+    let (prev_shortcut, prev_laser, prev_autostart) = {
         let current = state
             .0
             .lock()
             .map_err(|_| "Failed to lock settings state".to_string())?;
-        (current.capture_shortcut.clone(), current.launch_at_login)
+        (
+            current.capture_shortcut.clone(),
+            current.laser_shortcut.clone(),
+            current.launch_at_login,
+        )
     };
 
-    if prev_shortcut != next_settings.capture_shortcut {
-        apply_capture_shortcut(&app, &prev_shortcut, &next_settings.capture_shortcut)?;
+    if prev_shortcut != next_settings.capture_shortcut || prev_laser != next_settings.laser_shortcut {
+        apply_shortcuts(
+            &app,
+            &prev_shortcut,
+            &prev_laser,
+            &next_settings.capture_shortcut,
+            &next_settings.laser_shortcut,
+        )?;
     }
 
     if prev_autostart != next_settings.launch_at_login {
@@ -1165,12 +1213,21 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
+                        let is_laser = app
+                            .state::<SettingsState>()
+                            .0
+                            .lock()
+                            .ok()
+                            .and_then(|s| Shortcut::from_str(s.laser_shortcut.as_str()).ok())
+                            .map(|laser_sc| laser_sc == *shortcut)
+                            .unwrap_or(false);
+                        let mode = if is_laser { "laser" } else { "capture" };
                         let app_handle = app.clone();
                         std::thread::spawn(move || {
-                            if let Err(err) = trigger_capture(&app_handle) {
-                                eprintln!("[SketchShot] capture failed: {err}");
+                            if let Err(err) = trigger_capture(&app_handle, mode) {
+                                eprintln!("[SketchShot] {mode} failed: {err}");
                             }
                         });
                     }
@@ -1261,16 +1318,31 @@ pub fn run() {
                 *guard = loaded_settings.clone();
             }
 
-            // Register configured global shortcut (fallback to default if invalid)
+            // Register configured global shortcuts (fallback to defaults if invalid)
             if let Err(err) = app
                 .global_shortcut()
                 .register(loaded_settings.capture_shortcut.as_str())
             {
                 eprintln!(
-                    "[SketchShot] failed to register shortcut '{}': {err}; falling back to default",
+                    "[SketchShot] failed to register capture shortcut '{}': {err}; falling back to default",
                     loaded_settings.capture_shortcut
                 );
                 let _ = app.global_shortcut().register(DEFAULT_SHORTCUT);
+            }
+            if !loaded_settings
+                .laser_shortcut
+                .eq_ignore_ascii_case(&loaded_settings.capture_shortcut)
+            {
+                if let Err(err) = app
+                    .global_shortcut()
+                    .register(loaded_settings.laser_shortcut.as_str())
+                {
+                    eprintln!(
+                        "[SketchShot] failed to register laser shortcut '{}': {err}; falling back to default",
+                        loaded_settings.laser_shortcut
+                    );
+                    let _ = app.global_shortcut().register(DEFAULT_LASER_SHORTCUT);
+                }
             }
 
             // Setup system tray icon & localized menu
@@ -1284,8 +1356,16 @@ pub fn run() {
                     "capture" => {
                         let app_handle = app.clone();
                         std::thread::spawn(move || {
-                            if let Err(err) = trigger_capture(&app_handle) {
+                            if let Err(err) = trigger_capture(&app_handle, "capture") {
                                 eprintln!("[SketchShot] tray capture failed: {err}");
+                            }
+                        });
+                    }
+                    "laser" => {
+                        let app_handle = app.clone();
+                        std::thread::spawn(move || {
+                            if let Err(err) = trigger_capture(&app_handle, "laser") {
+                                eprintln!("[SketchShot] tray laser failed: {err}");
                             }
                         });
                     }
