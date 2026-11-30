@@ -588,10 +588,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   };
 
   const handleBackdropMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.button === 2) {
-      void handleCancel();
-      return;
-    }
+    if (e.button === 2) return;
     if (e.button !== 0) return;
 
     if (activeTool !== null && rect) {
@@ -650,6 +647,11 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
       onMouseDown={handleBackdropMouseDown}
       onContextMenu={(e) => {
         e.preventDefault();
+        if (showMagnifier) {
+          const hex = currentHexRef.current;
+          void copyText(hex).then(() => showToast(t.copiedHex(hex)));
+          return;
+        }
         void handleCancel();
       }}
     >

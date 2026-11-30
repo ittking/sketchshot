@@ -591,6 +591,9 @@ export const SettingsWindow: React.FC = () => {
                   <span className="mac-row-label">{t.shortcutCopyColor}</span>
                   <span className="mac-keycaps">
                     <kbd className="mac-kbd">C</kbd>
+                    <kbd className="mac-kbd">
+                      {settings.language === "zh-CN" ? "右键" : "Right-click"}
+                    </kbd>
                   </span>
                 </div>
                 <div className="mac-row">

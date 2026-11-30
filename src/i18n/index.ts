@@ -122,10 +122,10 @@ export interface Messages {
 }
 
 const en: Messages = {
-  captureHint: "Drag to select · Press C to copy color · Move across displays · Esc to cancel",
+  captureHint: "Drag to select · Press C or Right-click to copy color · Move across displays · Esc to cancel",
   laserHint: "Laser Pointer · Hold & draw on screen · Esc or Right-click to exit",
   copiedHex: (hex) => `Copied ${hex}`,
-  magnifierCopyKey: "C to copy",
+  magnifierCopyKey: "C / Right-click",
   translatingToast: "Recognizing & translating text...",
   noTextFoundToast: "No text detected in selection",
   translatedToast: (n) => `Translated ${n} text block${n === 1 ? "" : "s"}`,
@@ -238,10 +238,10 @@ const en: Messages = {
 };
 
 const zhCN: Messages = {
-  captureHint: "拖拽框选截图区域 · 按 C 复制取色 · 移动鼠标切换显示器 · Esc 取消",
+  captureHint: "拖拽框选截图区域 · 按 C 或右键复制取色 · 移动鼠标切换显示器 · Esc 取消",
   laserHint: "激光笔演示模式 · 按住鼠标直接划屏 · 按 Esc 或右键退出",
   copiedHex: (hex) => `已复制色值 ${hex}`,
-  magnifierCopyKey: "按 C 复制",
+  magnifierCopyKey: "按 C / 右键复制",
   translatingToast: "正在识别文字并翻译...",
   noTextFoundToast: "当前选区内未识别到文字",
   translatedToast: (n) => `已完成 ${n} 处文字原位翻译`,
