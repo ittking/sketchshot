@@ -152,6 +152,7 @@ fn ensure_overlay_window(
         .title(format!("SketchShot #{screen_index}"))
         .inner_size(init_w, init_h)
         .visible(false)
+        .focused(false)
         .decorations(false)
         .resizable(false)
         .shadow(false)
@@ -214,12 +215,30 @@ fn present_all_macos_overlays_atomically(
     app: &AppHandle,
     screen_indices: Vec<usize>,
     active_screen: usize,
+    seq: u64,
 ) {
     use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWindow};
 
     let app_handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        // 1. Activate the accessory app & make active overlay key WHILE all overlays are still alpha=0
+        let state = app_handle.state::<CaptureState>();
+        if !state.0.lock().is_ok_and(|d| d.is_capturing && d.seq == seq) {
+            return;
+        }
+
+        // Cover the desktop before activation changes the appearance of the previous app.
+        for idx in screen_indices {
+            let label = overlay_label(idx);
+            if let Some(window) = app_handle.get_webview_window(&label) {
+                if let Ok(ns_win_ptr) = window.ns_window() {
+                    unsafe {
+                        let ns_window = &*(ns_win_ptr as *const NSWindow);
+                        ns_window.setAlphaValue(1.0);
+                    }
+                }
+            }
+        }
+
         let current_app = NSRunningApplication::currentApplication();
         #[allow(deprecated)]
         current_app.activateWithOptions(NSApplicationActivationOptions::ActivateIgnoringOtherApps);
@@ -233,40 +252,30 @@ fn present_all_macos_overlays_atomically(
                 }
             }
         }
-
-        // 2. Reveal all monitor overlays simultaneously in a single vsync pass (zero double-flash)
-        for idx in screen_indices {
-            let label = overlay_label(idx);
-            if let Some(window) = app_handle.get_webview_window(&label) {
-                if let Ok(ns_win_ptr) = window.ns_window() {
-                    unsafe {
-                        let ns_window = &*(ns_win_ptr as *const NSWindow);
-                        ns_window.setAlphaValue(1.0);
-                    }
-                }
-            }
-        }
+        start_macos_capture_tracker(app_handle, seq);
     });
 }
 
 fn switch_active_screen_internal(app: &AppHandle, screen_index: usize) {
-    let should_switch = {
+    let (_seq, revealed) = {
         let state = app.state::<CaptureState>();
-        let mut data = match state.0.lock() {
-            Ok(d) => d,
-            Err(_) => return,
+        let Ok(mut data) = state.0.lock() else {
+            return;
         };
-        if !data.is_capturing || data.selection_locked || data.active_screen == screen_index {
-            false
-        } else if screen_index < data.captures.len() {
-            data.active_screen = screen_index;
-            true
-        } else {
-            false
+        if !data.is_capturing
+            || data.selection_locked
+            || data.active_screen == screen_index
+            || screen_index >= data.captures.len()
+        {
+            return;
         }
+        data.active_screen = screen_index;
+        (data.seq, data.revealed)
     };
 
-    if !should_switch {
+    let _ = app.emit("active-screen-changed", screen_index);
+    if !revealed {
+        // Presentation will focus the selected monitor once its frame is ready.
         return;
     }
 
@@ -276,6 +285,12 @@ fn switch_active_screen_internal(app: &AppHandle, screen_index: usize) {
         let label = overlay_label(screen_index);
         let _ = app.run_on_main_thread(move || {
             use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWindow};
+            let state = app_handle.state::<CaptureState>();
+            if !state.0.lock().is_ok_and(|data| {
+                data.is_capturing && data.seq == _seq && data.active_screen == screen_index
+            }) {
+                return;
+            }
             if let Some(window) = app_handle.get_webview_window(&label) {
                 if let Ok(ns_win_ptr) = window.ns_window() {
                     unsafe {
@@ -299,8 +314,6 @@ fn switch_active_screen_internal(app: &AppHandle, screen_index: usize) {
             let _ = window.set_focus();
         }
     }
-
-    let _ = app.emit("active-screen-changed", screen_index);
 }
 
 /// Native 60Hz monitor & focus tracker on macOS during an active capture session:
@@ -308,7 +321,7 @@ fn switch_active_screen_internal(app: &AppHandle, screen_index: usize) {
 /// 2. Cancels the capture automatically if the user switches away to another application window
 ///    (while switching between SketchShot's own monitor overlays keeps the session alive).
 #[cfg(target_os = "macos")]
-fn start_macos_capture_tracker(app: AppHandle) {
+fn start_macos_capture_tracker(app: AppHandle, seq: u64) {
     std::thread::spawn(move || {
         use objc2_app_kit::{NSEvent, NSRunningApplication};
 
@@ -318,7 +331,7 @@ fn start_macos_capture_tracker(app: AppHandle) {
             let snapshot: Option<(Vec<(usize, ScreenFrame)>, usize, bool)> = {
                 let state = app.state::<CaptureState>();
                 match state.0.lock() {
-                    Ok(data) if data.is_capturing => {
+                    Ok(data) if data.is_capturing && data.seq == seq => {
                         let frames = data
                             .captures
                             .iter()
@@ -481,6 +494,13 @@ fn hide_overlay_windows(app: &AppHandle) {
 }
 
 pub fn trigger_capture(app: &AppHandle, mode: &str) -> Result<Vec<CaptureMeta>, String> {
+    // A slow capture can outlast the shortcut debounce. Do not let another trigger
+    // hide its windows or publish a different frame while it is still preparing.
+    static TRIGGER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let Ok(_trigger) = TRIGGER_LOCK.try_lock() else {
+        return Ok(Vec::new());
+    };
+
     // 250ms debounce to prevent duplicate shortcut triggers; also toggle off if pressing laser shortcut while already in laser mode
     let should_toggle_off = {
         let state = app.state::<CaptureState>();
@@ -553,9 +573,6 @@ pub fn trigger_capture(app: &AppHandle, mode: &str) -> Result<Vec<CaptureMeta>, 
         let _ = app.emit_to(&label, "capture-ready", meta);
     }
 
-    #[cfg(target_os = "macos")]
-    start_macos_capture_tracker(app.clone());
-
     // Other backends keep the window hidden until reveal, which can suspend rendering.
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
@@ -578,7 +595,7 @@ pub fn trigger_capture(app: &AppHandle, mode: &str) -> Result<Vec<CaptureMeta>, 
                     }
                 };
                 if let Some((screen_indices, active_screen)) = fallback_batch {
-                    reveal_overlays(&app_handle, screen_indices, active_screen);
+                    reveal_overlays(&app_handle, screen_indices, active_screen, expected_seq);
                 }
             });
         }
@@ -587,10 +604,12 @@ pub fn trigger_capture(app: &AppHandle, mode: &str) -> Result<Vec<CaptureMeta>, 
     Ok(metas)
 }
 
-fn reveal_overlays(app: &AppHandle, screen_indices: Vec<usize>, active_screen: usize) {
+fn reveal_overlays(app: &AppHandle, screen_indices: Vec<usize>, active_screen: usize, seq: u64) {
+    #[cfg(not(target_os = "macos"))]
+    let _ = seq;
     #[cfg(target_os = "macos")]
     {
-        present_all_macos_overlays_atomically(app, screen_indices, active_screen);
+        present_all_macos_overlays_atomically(app, screen_indices, active_screen, seq);
     }
 
     #[cfg(target_os = "windows")]
@@ -598,12 +617,12 @@ fn reveal_overlays(app: &AppHandle, screen_indices: Vec<usize>, active_screen: u
         for idx in screen_indices {
             let label = overlay_label(idx);
             if let Some(window) = app.get_webview_window(&label) {
-                if idx == active_screen {
-                    let _ = window.set_focus();
-                    let _ = window.as_ref().set_focus();
-                }
                 set_windows_overlay_alpha(&window, 255);
             }
+        }
+        if let Some(window) = app.get_webview_window(&overlay_label(active_screen)) {
+            let _ = window.set_focus();
+            let _ = window.as_ref().set_focus();
         }
     }
 
@@ -648,7 +667,7 @@ async fn overlay_ready(
     };
 
     if let Some((screen_indices, active_screen)) = reveal_batch {
-        reveal_overlays(&app, screen_indices, active_screen);
+        reveal_overlays(&app, screen_indices, active_screen, seq);
     }
 
     Ok(())
@@ -726,9 +745,7 @@ fn restore_after_copy_error(app: AppHandle, seq: u64) -> Result<(), String> {
             window.show().map_err(|e| e.to_string())?;
         }
     }
-    reveal_overlays(&app, screens, active);
-    #[cfg(target_os = "macos")]
-    start_macos_capture_tracker(app);
+    reveal_overlays(&app, screens, active, seq);
     Ok(())
 }
 
