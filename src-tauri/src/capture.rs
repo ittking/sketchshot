@@ -5,6 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use xcap::Monitor;
 
+use crate::window_snap::{list_visible_windows, windows_for_monitor, DesktopWindow, WindowRect};
+
 #[derive(Debug, Clone, Copy)]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub struct ScreenFrame {
@@ -44,6 +46,8 @@ pub struct ScreenCapture {
     pub screen_frame: Option<ScreenFrame>,
     pub bmp_bytes: Vec<u8>,
     pub rgba_image: RgbaImage,
+    /// Visible windows on this screen at capture time (front-to-back), used for window snapping.
+    pub windows: Vec<WindowRect>,
 }
 
 pub struct CaptureData {
@@ -162,7 +166,26 @@ fn capture_one_target(
         screen_frame: Some(target.frame),
         bmp_bytes,
         rgba_image,
+        windows: Vec::new(),
     })
+}
+
+/// Rects of the given desktop windows relative to one captured monitor (logical pixels).
+fn windows_for_capture(windows: &[DesktopWindow], meta: &CaptureMeta) -> Vec<WindowRect> {
+    // CoreGraphics reports window bounds in points on macOS; elsewhere they're physical pixels.
+    let units_per_logical_px = if cfg!(target_os = "macos") {
+        1.0
+    } else {
+        meta.scale_factor
+    };
+    windows_for_monitor(
+        windows,
+        meta.monitor_x as f64,
+        meta.monitor_y as f64,
+        meta.logical_width,
+        meta.logical_height,
+        units_per_logical_px,
+    )
 }
 
 pub fn capture_all_screens(
@@ -239,10 +262,22 @@ pub fn capture_all_screens(
                 screen_frame: None,
                 bmp_bytes,
                 rgba_image,
+                windows: Vec::new(),
             });
         }
         results
     };
+
+    // Snapshot the visible windows once so the overlay can snap selections to them.
+    // The overlays are hidden at this point and our own windows are filtered out anyway.
+    if mode == "capture" {
+        let desktop_windows = list_visible_windows();
+        if !desktop_windows.is_empty() {
+            for capture in &mut new_captures {
+                capture.windows = windows_for_capture(&desktop_windows, &capture.meta);
+            }
+        }
+    }
 
     new_captures.sort_by_key(|c| c.meta.screen_index);
     let metas: Vec<CaptureMeta> = new_captures.iter().map(|c| c.meta.clone()).collect();
@@ -356,6 +391,7 @@ mod tests {
             screen_frame: None,
             bmp_bytes: Vec::new(),
             rgba_image: rgba,
+            windows: Vec::new(),
         };
 
         // Logical (10, 5, 20, 10) maps to physical (20, 10, 40, 20)

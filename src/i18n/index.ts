@@ -121,7 +121,7 @@ export interface Messages {
 }
 
 const en: Messages = {
-  captureHint: "Drag to select · Press C or Right-click to copy color · Move across displays · Esc to cancel",
+  captureHint: "Drag to select or click a window · Press C or Right-click to copy color · Move across displays · Esc to cancel",
   laserHint: "Laser Pointer · Hold & draw on screen · Esc or Right-click to exit",
   copiedHex: (hex) => `Copied ${hex}`,
   magnifierCopyKey: "C / Right-click",
@@ -236,7 +236,7 @@ const en: Messages = {
 };
 
 const zhCN: Messages = {
-  captureHint: "拖拽框选截图区域 · 按 C 或右键复制取色 · 移动鼠标切换显示器 · Esc 取消",
+  captureHint: "拖拽框选区域或单击选中窗口 · 按 C 或右键复制取色 · 移动鼠标切换显示器 · Esc 取消",
   laserHint: "激光笔演示模式 · 按住鼠标直接划屏 · 按 Esc 或右键退出",
   copiedHex: (hex) => `已复制色值 ${hex}`,
   magnifierCopyKey: "按 C / 右键复制",

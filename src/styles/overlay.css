@@ -79,6 +79,13 @@ body,
   cursor: crosshair;
 }
 
+/* Preview of the window that a click would select; purely visual, mouse events fall through */
+.selection-box--hover {
+  border-style: solid;
+  pointer-events: none;
+  cursor: crosshair;
+}
+
 /* Headless Excalidraw canvas overlaid 1:1 inside the selection box */
 .sketch-canvas-host {
   position: absolute;

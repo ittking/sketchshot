@@ -4294,12 +4294,14 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
 name = "sketchshot"
-version = "0.1.13"
+version = "0.1.14"
 dependencies = [
  "arboard",
  "image",
  "objc2",
  "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-foundation",
  "reqwest",
  "rfd",

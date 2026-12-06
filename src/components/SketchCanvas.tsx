@@ -64,6 +64,9 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
   ) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
+  // Excalidraw initializes its scene asynchronously *after* handing us the API and then resets
+  // appState (including the active tool). Tool changes must wait until that has finished.
+  const [sceneReady, setSceneReady] = useState(false);
     const [mosaicDrag, setMosaicDrag] = useState<Rect | null>(null);
     const mosaicStartRef = useRef<{ x: number; y: number } | null>(null);
     const [stickyDrag, setStickyDrag] = useState<Rect | null>(null);
@@ -439,9 +442,26 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       [api, bgImage, meta, selectionRect, style.mosaicPattern, style.mosaicBlockSize]
     );
 
+    // Track when Excalidraw has finished its own async initialization
+    useEffect(() => {
+      setSceneReady(false);
+      if (!api) return;
+      if (!api.getAppState().isLoading) {
+        setSceneReady(true);
+        return;
+      }
+      const unsubscribe = api.onChange((_elements, appState) => {
+        if (!appState.isLoading) {
+          setSceneReady(true);
+          unsubscribe();
+        }
+      });
+      return unsubscribe;
+    }, [api]);
+
     // Sync active tool & hand-drawn style whenever toolbar state changes
     useEffect(() => {
-      if (!api || !activeTool) return;
+      if (!api || !sceneReady || !activeTool) return;
 
       if (activeTool === "selection") {
         if (api.getAppState().activeTool.type !== "selection") {
@@ -492,7 +512,7 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
         type: excalidrawTool,
         locked: true,
       });
-    }, [api, activeTool, style]);
+    }, [api, sceneReady, activeTool, style]);
 
     // Refresh Excalidraw's cached container offsets whenever the selection box moves or resizes
     useEffect(() => {

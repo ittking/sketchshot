@@ -7,6 +7,7 @@ import type {
   TranslatedBlock,
   UpdateInfo,
   UpdateProgress,
+  WindowRect,
 } from "../types/capture";
 
 const IS_WINDOWS =
@@ -43,6 +44,14 @@ export async function setActiveScreen(screenIndex: number): Promise<void> {
 
 export async function setSelectionLocked(locked: boolean): Promise<void> {
   return invoke("set_selection_locked", { locked });
+}
+
+/** Visible windows on a screen (front-to-back) for snapping the selection to a window. */
+export async function getWindowRects(
+  screenIndex: number,
+  seq: number
+): Promise<WindowRect[]> {
+  return invoke<WindowRect[]>("get_window_rects", { screenIndex, seq });
 }
 
 export async function cancelCapture(): Promise<void> {

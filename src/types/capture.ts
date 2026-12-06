@@ -21,6 +21,12 @@ export interface Rect {
 
 export type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
+/** A visible window on one screen, in logical pixels relative to that screen's top-left. */
+export interface WindowRect extends Rect {
+  title: string;
+  appName: string;
+}
+
 export type AnnotationTool =
   | "selection"
   | "rectangle"

@@ -6,7 +6,7 @@ mod settings;
 mod translate;
 mod tray;
 mod updater;
-
+mod window_snap;
 use capture::{
     capture_all_screens, crop_rgba_region, CaptureMeta, CaptureState, ScreenFrame, ScreenTarget,
 };
@@ -688,6 +688,26 @@ fn set_selection_locked(state: tauri::State<CaptureState>, locked: bool) -> Resu
     Ok(())
 }
 
+/// Visible windows on one screen (front-to-back, logical pixels relative to that screen),
+/// captured together with the screenshot. Empty when unsupported on this platform.
+#[tauri::command]
+fn get_window_rects(
+    state: tauri::State<CaptureState>,
+    screen_index: usize,
+    seq: u64,
+) -> Result<Vec<window_snap::WindowRect>, String> {
+    let data = state
+        .0
+        .lock()
+        .map_err(|_| "Failed to lock capture state".to_string())?;
+    Ok(data
+        .captures
+        .get(screen_index)
+        .filter(|c| c.meta.seq == seq)
+        .map(|c| c.windows.clone())
+        .unwrap_or_default())
+}
+
 #[tauri::command]
 fn start_capture(app: AppHandle) -> Result<Vec<CaptureMeta>, String> {
     trigger_capture(&app, "capture")
@@ -1297,6 +1317,7 @@ pub fn run() {
             overlay_ready,
             set_active_screen,
             set_selection_locked,
+            get_window_rects,
             get_capture_meta,
             cancel_capture,
             dismiss_for_copy,

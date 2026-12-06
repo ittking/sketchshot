@@ -1,7 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getMessages } from "../i18n";
 import { composeAnnotatedPngBytes } from "../lib/excalidraw-export";
-import { copyText, dismissForCopy, restoreAfterCopyError, translateRegion } from "../lib/tauri-api";
+import {
+  copyText,
+  dismissForCopy,
+  getWindowRects,
+  restoreAfterCopyError,
+  translateRegion,
+} from "../lib/tauri-api";
 import { renderTranslationOverlayCanvas } from "../lib/translation-overlay";
 import type {
   AnnotationStyle,
@@ -10,6 +16,7 @@ import type {
   Rect,
   ResizeHandle,
   TranslatedBlock,
+  WindowRect,
 } from "../types/capture";
 import { FloatingToolbar } from "./FloatingToolbar";
 import { Magnifier } from "./Magnifier";
@@ -44,6 +51,22 @@ type Interaction =
 
 const HANDLES: ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const MIN_SIZE = 4;
+
+/** Tool that is picked automatically as soon as a selection is made, so users can draw right away. */
+const DEFAULT_TOOL_AFTER_SELECT: AnnotationTool = "arrow";
+
+/** A press-and-release that moves less than this (px) counts as a click, i.e. "snap to window". */
+const CLICK_DRAG_THRESHOLD = 6;
+
+/** Front-most window containing the point; `windows` must be ordered front-to-back. */
+function findWindowAt(windows: WindowRect[], x: number, y: number): WindowRect | null {
+  for (const w of windows) {
+    if (x >= w.x && x < w.x + w.width && y >= w.y && y < w.y + w.height) {
+      return w;
+    }
+  }
+  return null;
+}
 
 const DEFAULT_STYLE: AnnotationStyle = {
   strokeColor: "#d0bfff",
@@ -175,7 +198,27 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
   const pendingCursorRef = useRef<{ x: number; y: number } | null>(null);
   const cursorRafRef = useRef<number | null>(null);
+  const [windowRects, setWindowRects] = useState<WindowRect[]>([]);
+  // Rect being dragged out in the current "creating" interaction (avoids side effects in setState updaters)
+  const creatingRectRef = useRef<Rect | null>(null);
+  // Window under the cursor at mouse-down; used if the gesture turns out to be a click, not a drag
+  const snapCandidateRef = useRef<WindowRect | null>(null);
 
+  // Fetch the visible windows captured together with this screenshot (for hover-to-snap)
+  useEffect(() => {
+    let cancelled = false;
+    setWindowRects([]);
+    getWindowRects(meta.screenIndex, meta.seq)
+      .then((rects) => {
+        if (!cancelled) setWindowRects(rects);
+      })
+      .catch(() => {
+        // Window snapping is an enhancement; free-form selection still works without it
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [meta.screenIndex, meta.seq]);
   useEffect(() => {
     return () => {
       if (cursorRafRef.current !== null) {
@@ -220,6 +263,8 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     setShowTranslation(false);
     setTranslationDataUrl(null);
     interactionRef.current = { type: "idle" };
+    creatingRectRef.current = null;
+    snapCandidateRef.current = null;
     setIsDragging(false);
   }, [meta.seq]);
 
@@ -239,6 +284,8 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
       setActiveTool(null);
       setCursorPos(null);
       interactionRef.current = { type: "idle" };
+      creatingRectRef.current = null;
+      snapCandidateRef.current = null;
       setIsDragging(false);
     }
   }, [isActive]);
@@ -437,6 +484,15 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     cursorPos !== null &&
     (!hasValidRect || interactionRef.current.type === "creating");
 
+  // Window under the cursor while there is no selection yet: previewed as a highlight,
+  // and selected by a plain click (dragging still draws a free-form region)
+  const hoverWindow = useMemo(
+    () =>
+      isActive && !hasValidRect && !isDragging && cursorPos
+        ? findWindowAt(windowRects, cursorPos.x, cursorPos.y)
+        : null,
+    [isActive, hasValidRect, isDragging, cursorPos, windowRects]
+  );
   // Keyboard shortcuts: Esc, Enter, C (copy HEX color), Arrow nudge
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -544,7 +600,9 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
       setCursorPos({ x: cx, y: cy });
 
       if (state.type === "creating") {
-        setRect(normalizeRect(state.startX, state.startY, cx, cy));
+        const next = normalizeRect(state.startX, state.startY, cx, cy);
+        creatingRectRef.current = next;
+        setRect(next);
         return;
       }
 
@@ -578,15 +636,50 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
     };
 
     const onMouseUp = () => {
-      if (interactionRef.current.type !== "idle") {
-        interactionRef.current = { type: "idle" };
-        setIsDragging(false);
-        setRect((prev) => {
-          const valid = prev !== null && prev.width >= MIN_SIZE && prev.height >= MIN_SIZE;
-          onSelectionLockChange(valid);
-          return valid ? prev : null;
-        });
+      const state = interactionRef.current;
+      if (state.type === "idle") return;
+
+      interactionRef.current = { type: "idle" };
+      setIsDragging(false);
+
+      if (state.type === "creating") {
+        const drawn = creatingRectRef.current;
+        const snapTarget = snapCandidateRef.current;
+        creatingRectRef.current = null;
+        snapCandidateRef.current = null;
+
+        // A click (no real drag) on a window selects that whole window
+        const isClick =
+          drawn === null ||
+          (drawn.width < CLICK_DRAG_THRESHOLD && drawn.height < CLICK_DRAG_THRESHOLD);
+        if (isClick && snapTarget) {
+          setRect({
+            x: snapTarget.x,
+            y: snapTarget.y,
+            width: snapTarget.width,
+            height: snapTarget.height,
+          });
+          onSelectionLockChange(true);
+          setActiveTool(DEFAULT_TOOL_AFTER_SELECT);
+          return;
+        }
+
+        const valid = drawn !== null && drawn.width >= MIN_SIZE && drawn.height >= MIN_SIZE;
+        setRect(valid ? drawn : null);
+        onSelectionLockChange(valid);
+        if (valid) {
+          // Ready to annotate immediately, no need to pick a tool from the toolbar first
+          setActiveTool(DEFAULT_TOOL_AFTER_SELECT);
+        }
+        return;
       }
+
+      // Moving / resizing an existing selection keeps whatever tool state it had
+      setRect((prev) => {
+        const valid = prev !== null && prev.width >= MIN_SIZE && prev.height >= MIN_SIZE;
+        onSelectionLockChange(valid);
+        return valid ? prev : null;
+      });
     };
 
     window.addEventListener("mousemove", onMouseMove);
@@ -633,6 +726,8 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
       startX: e.clientX,
       startY: e.clientY,
     };
+    creatingRectRef.current = { x: e.clientX, y: e.clientY, width: 0, height: 0 };
+    snapCandidateRef.current = findWindowAt(windowRects, e.clientX, e.clientY);
     setIsDragging(true);
     setRect({ x: e.clientX, y: e.clientY, width: 0, height: 0 });
   };
@@ -693,10 +788,27 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
         draggable={false}
       />
 
-      {isActive && !hasValidRect && <div className="capture-dim-full" />}
+      {isActive && !hasValidRect && !hoverWindow && <div className="capture-dim-full" />}
 
       {isActive && !hasValidRect && (
         <div className="capture-hint">{t.captureHint}</div>
+      )}
+
+      {hoverWindow && (
+        <div
+          className="selection-box selection-box--hover"
+          style={{
+            left: hoverWindow.x,
+            top: hoverWindow.y,
+            width: hoverWindow.width,
+            height: hoverWindow.height,
+          }}
+        >
+          <div className={`size-badge ${hoverWindow.y < 32 ? "size-badge--inside" : ""}`}>
+            {Math.round(hoverWindow.width * (meta.width / Math.max(1, meta.logicalWidth)))} ×{" "}
+            {Math.round(hoverWindow.height * (meta.height / Math.max(1, meta.logicalHeight)))}
+          </div>
+        </div>
       )}
 
       {showMagnifier && cursorPos && (
