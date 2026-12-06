@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="960" y2="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f5f3ff" />
+      <stop offset="1" stop-color="#e6e0ff" />
+    </linearGradient>
+  </defs>
+  <rect width="960" height="640" fill="url(#bg)" />
+
+  <text x="48" y="58" font-family="-apple-system, 'SF Pro Display', 'PingFang SC', sans-serif" font-size="28" font-weight="700" fill="#1e1b4b">Color palettes · 调色板</text>
+  <text x="48" y="86" font-family="-apple-system, 'SF Pro Text', 'PingFang SC', sans-serif" font-size="15" fill="#5b5780">Each tool has its own palette and remembers its own color · 每个工具独立配色并记住上次的选择</text>
+
+  <g font-family="-apple-system, 'SF Pro Text', 'PingFang SC', sans-serif">
+    <!-- Row 1: lines & shapes (11) -->
+    <text x="48" y="132" font-size="16" font-weight="700" fill="#1e1b4b">Lines &amp; shapes · 线条与形状 (11)</text>
+    <g stroke="#0f172a" stroke-opacity="0.18" stroke-width="1">
+      <circle cx="78" cy="170" r="20" fill="#d0bfff" /><circle cx="158" cy="170" r="20" fill="#e03131" /><circle cx="238" cy="170" r="20" fill="#ff8787" />
+      <circle cx="318" cy="170" r="20" fill="#f08c00" /><circle cx="398" cy="170" r="20" fill="#ffd43b" /><circle cx="478" cy="170" r="20" fill="#2f9e44" />
+      <circle cx="558" cy="170" r="20" fill="#69db7c" /><circle cx="638" cy="170" r="20" fill="#1971c2" /><circle cx="718" cy="170" r="20" fill="#74c0fc" />
+      <circle cx="798" cy="170" r="20" fill="#1e1e1e" /><circle cx="878" cy="170" r="20" fill="#ffffff" stroke-opacity="0.35" />
+    </g>
+    <g font-family="ui-monospace, Menlo, monospace" font-size="12" fill="#5b5780" text-anchor="middle">
+      <text x="78" y="212">#d0bfff</text><text x="158" y="212">#e03131</text><text x="238" y="212">#ff8787</text><text x="318" y="212">#f08c00</text>
+      <text x="398" y="212">#ffd43b</text><text x="478" y="212">#2f9e44</text><text x="558" y="212">#69db7c</text><text x="638" y="212">#1971c2</text>
+      <text x="718" y="212">#74c0fc</text><text x="798" y="212">#1e1e1e</text><text x="878" y="212">#ffffff</text>
+    </g>
+
+    <!-- Row 2: highlighter (8) -->
+    <text x="48" y="262" font-size="16" font-weight="700" fill="#1e1b4b">Highlighter · 荧光笔 (8)</text>
+    <g stroke="#0f172a" stroke-opacity="0.18" stroke-width="1">
+      <circle cx="78" cy="300" r="20" fill="#d0bfff" /><circle cx="158" cy="300" r="20" fill="#ffe066" /><circle cx="238" cy="300" r="20" fill="#ffd8a8" />
+      <circle cx="318" cy="300" r="20" fill="#faa2c1" /><circle cx="398" cy="300" r="20" fill="#99e9f2" /><circle cx="478" cy="300" r="20" fill="#a5d8ff" />
+      <circle cx="558" cy="300" r="20" fill="#8ce99a" /><circle cx="638" cy="300" r="20" fill="#e9ecef" />
+    </g>
+    <g font-family="ui-monospace, Menlo, monospace" font-size="12" fill="#5b5780" text-anchor="middle">
+      <text x="78" y="342">#d0bfff</text><text x="158" y="342">#ffe066</text><text x="238" y="342">#ffd8a8</text><text x="318" y="342">#faa2c1</text>
+      <text x="398" y="342">#99e9f2</text><text x="478" y="342">#a5d8ff</text><text x="558" y="342">#8ce99a</text><text x="638" y="342">#e9ecef</text>
+    </g>
+
+    <!-- Row 3: text (7) -->
+    <text x="48" y="392" font-size="16" font-weight="700" fill="#1e1b4b">Text · 文字 (7)</text>
+    <g stroke="#0f172a" stroke-opacity="0.18" stroke-width="1">
+      <circle cx="78" cy="430" r="20" fill="#1e1e1e" /><circle cx="158" cy="430" r="20" fill="#495057" /><circle cx="238" cy="430" r="20" fill="#e03131" />
+      <circle cx="318" cy="430" r="20" fill="#d9480f" /><circle cx="398" cy="430" r="20" fill="#2f9e44" /><circle cx="478" cy="430" r="20" fill="#6c5ce7" />
+      <circle cx="558" cy="430" r="20" fill="#ffffff" stroke-opacity="0.35" />
+    </g>
+    <g font-family="ui-monospace, Menlo, monospace" font-size="12" fill="#5b5780" text-anchor="middle">
+      <text x="78" y="472">#1e1e1e</text><text x="158" y="472">#495057</text><text x="238" y="472">#e03131</text><text x="318" y="472">#d9480f</text>
+      <text x="398" y="472">#2f9e44</text><text x="478" y="472">#6c5ce7</text><text x="558" y="472">#ffffff</text>
+    </g>
+
+    <!-- Row 4: sticky notes (7) with matching border -->
+    <text x="48" y="522" font-size="16" font-weight="700" fill="#1e1b4b">Sticky note cards · 便利贴卡片色 (7) — text color is picked separately · 文字色单独选择</text>
+    <g stroke-width="3">
+      <rect x="58" y="540" width="40" height="40" rx="6" fill="#e5dbff" stroke="#9b8afb" />
+      <rect x="138" y="540" width="40" height="40" rx="6" fill="#fff3bf" stroke="#f59f00" />
+      <rect x="218" y="540" width="40" height="40" rx="6" fill="#ffdeeb" stroke="#f06595" />
+      <rect x="298" y="540" width="40" height="40" rx="6" fill="#d3f9d8" stroke="#40c057" />
+      <rect x="378" y="540" width="40" height="40" rx="6" fill="#d0ebff" stroke="#4dabf7" />
+      <rect x="458" y="540" width="40" height="40" rx="6" fill="#ffe8cc" stroke="#ff922b" />
+      <rect x="538" y="540" width="40" height="40" rx="6" fill="#ffffff" stroke="#ced4da" />
+    </g>
+    <g font-family="ui-monospace, Menlo, monospace" font-size="12" fill="#5b5780" text-anchor="middle">
+      <text x="78" y="604">#e5dbff</text><text x="158" y="604">#fff3bf</text><text x="238" y="604">#ffdeeb</text><text x="318" y="604">#d3f9d8</text>
+      <text x="398" y="604">#d0ebff</text><text x="478" y="604">#ffe8cc</text><text x="558" y="604">#ffffff</text>
+    </g>
+  </g>
+</svg>
