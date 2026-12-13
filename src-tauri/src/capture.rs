@@ -44,6 +44,8 @@ pub struct ScreenCapture {
     pub meta: CaptureMeta,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub screen_frame: Option<ScreenFrame>,
+    #[cfg(target_os = "macos")]
+    pub display_id: Option<u32>,
     pub bmp_bytes: Vec<u8>,
     pub rgba_image: RgbaImage,
     /// Visible windows on this screen at capture time (front-to-back), used for window snapping.
@@ -164,6 +166,8 @@ fn capture_one_target(
     Ok(ScreenCapture {
         meta,
         screen_frame: Some(target.frame),
+        #[cfg(target_os = "macos")]
+        display_id: monitor.id().ok(),
         bmp_bytes,
         rgba_image,
         windows: Vec::new(),
@@ -260,6 +264,8 @@ pub fn capture_all_screens(
             results.push(ScreenCapture {
                 meta,
                 screen_frame: None,
+                #[cfg(target_os = "macos")]
+                display_id: None,
                 bmp_bytes,
                 rgba_image,
                 windows: Vec::new(),
@@ -389,6 +395,8 @@ mod tests {
                 scale_factor: 2.0,
             },
             screen_frame: None,
+            #[cfg(target_os = "macos")]
+            display_id: None,
             bmp_bytes: Vec::new(),
             rgba_image: rgba,
             windows: Vec::new(),

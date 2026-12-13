@@ -2,6 +2,8 @@ mod capture;
 mod clipboard;
 mod ocr;
 mod pin;
+#[cfg(target_os = "macos")]
+mod recording;
 mod settings;
 mod translate;
 mod tray;
@@ -493,13 +495,19 @@ fn hide_overlay_windows(app: &AppHandle) {
     }
 }
 
+static CAPTURE_TRIGGER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn trigger_capture(app: &AppHandle, mode: &str) -> Result<Vec<CaptureMeta>, String> {
     // A slow capture can outlast the shortcut debounce. Do not let another trigger
     // hide its windows or publish a different frame while it is still preparing.
-    static TRIGGER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let Ok(_trigger) = TRIGGER_LOCK.try_lock() else {
+    let Ok(_trigger) = CAPTURE_TRIGGER_LOCK.try_lock() else {
         return Ok(Vec::new());
     };
+
+    #[cfg(target_os = "macos")]
+    if recording::block_capture(app) {
+        return Ok(Vec::new());
+    }
 
     // 250ms debounce to prevent duplicate shortcut triggers; also toggle off if pressing laser shortcut while already in laser mode
     let should_toggle_off = {
@@ -1139,7 +1147,11 @@ fn ensure_macos_screen_recording_permission() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.manage(recording::RecordingState::default());
+
+    builder
         .manage(CaptureState::default())
         .manage(PinState::default())
         .manage(SettingsState::default())
@@ -1341,8 +1353,26 @@ pub fn run() {
             get_settings,
             update_settings,
             test_translation,
-            translate_region
+            translate_region,
+            #[cfg(target_os = "macos")]
+            recording::start_recording,
+            #[cfg(target_os = "macos")]
+            recording::recording_status,
+            #[cfg(target_os = "macos")]
+            recording::end_recording,
+            #[cfg(target_os = "macos")]
+            recording::recording_video,
+            #[cfg(target_os = "macos")]
+            recording::save_recording,
+            #[cfg(target_os = "macos")]
+            recording::close_recording_preview,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if matches!(_event, tauri::RunEvent::Exit) {
+                recording::shutdown(_app);
+            }
+        });
 }

@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "macOS": {
+      "files": {
+        "Resources/zh_CN.lproj/InfoPlist.strings": "locales/zh_CN.lproj/InfoPlist.strings"
+      }
+    }
+  }
+}
