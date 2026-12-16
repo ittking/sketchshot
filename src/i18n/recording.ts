@@ -18,7 +18,7 @@ const en = {
   saved: "Recording saved.",
   errors: {
     recordingTooSmall: "Select at least 64 × 64 pixels to record.",
-    recordingPermission: "Allow SketchShot to record the screen in System Settings → Privacy & Security, then reopen the app.",
+    recordingPermission: "Allow SketchShot in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen SketchShot.",
     recordingUnsupported: "Recording requires macOS 12.3 or later.",
     recordingSelectionEnded: "This selection has ended. Select a region again.",
     recordingPreviewOpen: "Close the current recording preview before starting another recording.",
@@ -49,7 +49,7 @@ const zh: typeof en = {
   saved: "录屏已保存。",
   errors: {
     recordingTooSmall: "录屏选区至少需要 64 × 64 像素。",
-    recordingPermission: "请在「系统设置 → 隐私与安全性」中授予 SketchShot 屏幕录制权限，再重新打开应用。",
+    recordingPermission: "请在「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」中允许 SketchShot，然后重新打开 SketchShot。",
     recordingUnsupported: "录屏需要 macOS 12.3 或更新版本。",
     recordingSelectionEnded: "当前选区已结束，请重新框选。",
     recordingPreviewOpen: "请先关闭当前录屏预览，再开始下一次录屏。",

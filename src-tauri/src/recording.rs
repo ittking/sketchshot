@@ -21,7 +21,8 @@ const MIN_PIXELS: u32 = 64;
 const FAILURE: &str = "recordingFailed";
 
 unsafe extern "C" {
-    fn ss_recording_check() -> i32;
+    fn ss_request_screen_capture_access();
+    fn ss_recording_check(request_permission: bool) -> i32;
     fn ss_recording_start(
         path: *const c_char,
         display_id: u32,
@@ -36,6 +37,10 @@ unsafe extern "C" {
     fn ss_recording_failed(handle: *mut c_void) -> bool;
     fn ss_recording_finish(handle: *mut c_void, save: bool, duration: *mut f64) -> bool;
     fn ss_recording_border(sx: f64, sy: f64, sw: f64, sh: f64, x: f64, y: f64, w: f64, h: f64);
+}
+
+pub fn request_screen_capture_access() {
+    unsafe { ss_request_screen_capture_access() };
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -381,7 +386,6 @@ pub async fn start_recording(
     if window.label() != crate::overlay_label(screen_index) {
         return Err(FAILURE);
     }
-    check(unsafe { ss_recording_check() })?;
     let _trigger = CAPTURE_TRIGGER_LOCK
         .try_lock()
         .map_err(|_| "recordingSelectionEnded")?;
@@ -405,6 +409,7 @@ pub async fn start_recording(
             selected.screen_frame.ok_or("recordingDisplayChanged")?,
         )
     };
+    check(unsafe { ss_recording_check(true) })?;
     let (sender, receiver) = mpsc::channel();
     let directory = Arc::new(
         tempfile::Builder::new()

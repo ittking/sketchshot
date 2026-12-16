@@ -1132,19 +1132,6 @@ async fn translate_region(
     .map_err(|e| format!("Translation worker failed: {e}"))?
 }
 
-#[cfg(target_os = "macos")]
-fn ensure_macos_screen_recording_permission() {
-    unsafe extern "C" {
-        fn CGPreflightScreenCaptureAccess() -> bool;
-        fn CGRequestScreenCaptureAccess() -> bool;
-    }
-    unsafe {
-        if !CGPreflightScreenCaptureAccess() {
-            let _ = CGRequestScreenCaptureAccess();
-        }
-    }
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -1249,7 +1236,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-                ensure_macos_screen_recording_permission();
+                recording::request_screen_capture_access();
             }
 
             // 2. Pre-warm one hidden overlay window per connected monitor at exact bounds

@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
+#import <os/log.h>
 
 API_AVAILABLE(macos(12.3))
 @interface SSRecording : NSObject <SCStreamOutput, SCStreamDelegate>
@@ -57,10 +58,25 @@ static BOOL wait_for(dispatch_semaphore_t done) {
     return dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC)) == 0;
 }
 
+void ss_request_screen_capture_access(void) {
+    // A bare executable launched by the dev CLI can be attributed to Node by TCC.
+    if (![NSBundle.mainBundle.bundleURL.pathExtension isEqualToString:@"app"] ||
+        CGPreflightScreenCaptureAccess()) return;
+
+    os_log(OS_LOG_DEFAULT, "SketchShot requesting screen capture access");
+    CGRequestScreenCaptureAccess();
+}
+
 // 0 = ready, 1 = permission, 2 = OS, 3 = display, 4 = stream/writer failure
-int ss_recording_check(void) {
+int ss_recording_check(bool requestPermission) {
     if (@available(macOS 12.3, *)) {
-        return CGPreflightScreenCaptureAccess() ? 0 : 1;
+        if (CGPreflightScreenCaptureAccess()) return 0;
+        if (requestPermission) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                ss_request_screen_capture_access();
+            });
+        }
+        return 1;
     }
     return 2;
 }
@@ -69,7 +85,7 @@ int ss_recording_start(const char *path, uint32_t displayID,
                        double x, double y, double width, double height,
                        uint32_t pixelWidth, uint32_t pixelHeight, void **handle) {
     @autoreleasepool {
-        int check = ss_recording_check();
+        int check = ss_recording_check(false);
         if (check) return check;
         if (@available(macOS 12.3, *)) {
             dispatch_semaphore_t contentReady = dispatch_semaphore_create(0);
