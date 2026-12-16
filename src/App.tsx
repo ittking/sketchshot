@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LaserOverlay } from "./components/LaserOverlay";
+import { RecordingControl, RecordingPreview } from "./components/RecordingWindow";
 import { PinWindow } from "./components/PinWindow";
 import { SelectionOverlay } from "./components/SelectionOverlay";
 import { SettingsWindow } from "./components/SettingsWindow";
@@ -27,6 +28,7 @@ import { getInitialLanguage } from "./i18n";
 
 function getWindowParams(): {
   isSettings: boolean;
+  recording: string | null;
   pinId: number | null;
   pinW: number;
   pinH: number;
@@ -42,6 +44,7 @@ function getWindowParams(): {
   const parsedScreen = rawScreen ? Number.parseInt(rawScreen, 10) : 0;
   return {
     isSettings,
+    recording: params.get("recording"),
     pinId: pinId !== null && Number.isFinite(pinId) && pinId > 0 ? pinId : null,
     pinW,
     pinH,
@@ -242,6 +245,9 @@ function CaptureApp({
 function App() {
   const params = useMemo(() => getWindowParams(), []);
   const { language, translationEnabled } = useAppPrefs();
+
+  if (params.recording === "control") return <RecordingControl language={language} />;
+  if (params.recording === "preview") return <RecordingPreview language={language} />;
 
   if (params.isSettings) {
     return <SettingsWindow />;

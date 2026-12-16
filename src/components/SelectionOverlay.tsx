@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getRecordingMessages, recordingError } from "../i18n/recording";
+import { startRecording } from "../lib/recording";
 import { getMessages } from "../i18n";
 import { composeAnnotatedPngBytes } from "../lib/excalidraw-export";
 import {
@@ -449,6 +451,29 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
       setBusy(false);
     }
   }, [rect, busy, exportWithAnnotations, onSave]);
+
+  const recordingSupported = /Macintosh/.test(navigator.userAgent);
+  const recordingTooSmall = rect !== null && [
+    [rect.x, rect.width, meta.width / meta.logicalWidth, meta.width],
+    [rect.y, rect.height, meta.height / meta.logicalHeight, meta.height],
+  ].some(([start, length, scale, limit]) =>
+    Math.min(limit, Math.round((start + length) * scale)) - Math.max(0, Math.round(start * scale)) < 64,
+  );
+
+  const handleRecord = async () => {
+    if (!rect || busy || recordingTooSmall) return;
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      await startRecording(meta.screenIndex, meta.seq, rect);
+      setRect(null);
+      setActiveTool(null);
+    } catch (error) {
+      setErrorMsg(recordingError(getRecordingMessages(language), error));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handlePin = useCallback(async () => {
     if (!rect || rect.width < MIN_SIZE || rect.height < MIN_SIZE || busy) return;
@@ -905,6 +930,8 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
               onPin={handlePin}
               onCopy={handleCopy}
               onSave={handleSave}
+              onRecord={recordingSupported ? handleRecord : undefined}
+              recordingTooSmall={recordingTooSmall}
               onCancel={handleCancel}
             />
           )}

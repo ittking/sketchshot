@@ -1,13 +1,16 @@
-use crate::settings::{format_shortcut_badge, AppSettings};
+use crate::settings::{AppSettings, format_shortcut_badge};
 use tauri::{
+    App, AppHandle,
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    App, AppHandle,
 };
 
 pub const TRAY_ID: &str = "sketchshot-tray";
 
-pub fn build_tray_menu(app: &AppHandle, settings: &AppSettings) -> Result<Menu<tauri::Wry>, String> {
+pub fn build_tray_menu(
+    app: &AppHandle,
+    settings: &AppSettings,
+) -> Result<Menu<tauri::Wry>, String> {
     let badge = format_shortcut_badge(&settings.capture_shortcut);
     let laser_badge = format_shortcut_badge(&settings.laser_shortcut);
     let is_zh = settings.language == "zh-CN";
@@ -44,23 +47,36 @@ pub fn build_tray_menu(app: &AppHandle, settings: &AppSettings) -> Result<Menu<t
         .map_err(|e| e.to_string())?;
     let settings_item = MenuItem::with_id(app, "settings", settings_label, true, None::<&str>)
         .map_err(|e| e.to_string())?;
-    let check_updates_item =
-        MenuItem::with_id(app, "check_updates", check_updates_label, true, None::<&str>)
-            .map_err(|e| e.to_string())?;
-    let quit_item =
-        MenuItem::with_id(app, "quit", quit_label, true, None::<&str>).map_err(|e| e.to_string())?;
-
-    Menu::with_items(
+    let check_updates_item = MenuItem::with_id(
         app,
-        &[
-            &capture_item,
-            &laser_item,
-            &settings_item,
-            &check_updates_item,
-            &quit_item,
-        ],
+        "check_updates",
+        check_updates_label,
+        true,
+        None::<&str>,
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    let quit_item = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)
+        .map_err(|e| e.to_string())?;
+
+    let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![&capture_item, &laser_item];
+    #[cfg(target_os = "macos")]
+    let stop_item;
+    #[cfg(target_os = "macos")]
+    if crate::recording::stop_available(app) {
+        let label = if is_zh {
+            "停止录屏"
+        } else {
+            "Stop Recording"
+        };
+        stop_item = MenuItem::with_id(app, "stop_recording", label, true, None::<&str>)
+            .map_err(|e| e.to_string())?;
+        items.push(&stop_item);
+    }
+    items.extend(
+        [&settings_item, &check_updates_item, &quit_item]
+            .map(|item| item as &dyn tauri::menu::IsMenuItem<tauri::Wry>),
+    );
+    Menu::with_items(app, &items).map_err(|e| e.to_string())
 }
 
 pub fn refresh_tray_menu(app: &AppHandle, settings: &AppSettings) {
@@ -88,6 +104,8 @@ pub fn setup_tray(
             "laser" => on_capture(app, "laser"),
             "settings" => on_open_settings(app, false),
             "check_updates" => on_open_settings(app, true),
+            #[cfg(target_os = "macos")]
+            "stop_recording" => crate::recording::stop_from_tray(app),
             "quit" => app.exit(0),
             _ => {}
         });

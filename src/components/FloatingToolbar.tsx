@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
+import { getRecordingMessages } from "../i18n/recording";
 import { getMessages } from "../i18n";
 import type {
   AnnotationStyle,
@@ -30,6 +31,8 @@ interface FloatingToolbarProps {
   onPin: () => void;
   onCopy: () => void;
   onSave: () => void;
+  onRecord?: () => void;
+  recordingTooSmall: boolean;
   onCancel: () => void;
 }
 
@@ -293,9 +296,13 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   onPin,
   onCopy,
   onSave,
+  onRecord,
+  recordingTooSmall,
   onCancel,
 }) => {
   const t = getMessages(language);
+  const recording = getRecordingMessages(language);
+  const recordLabel = recordingTooSmall ? recording.errors.recordingTooSmall : recording.record;
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [toolbarWidth, setToolbarWidth] = useState<number>(0);
 
@@ -616,6 +623,24 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           >
             <SketchPinIcon />
           </button>
+          {onRecord && (
+            <span className="toolbar-record" title={recordLabel}>
+              <button
+                type="button"
+                className="toolbar-btn"
+                aria-label={recordLabel}
+                disabled={busy || recordingTooSmall}
+                onClick={() => runAction(onRecord)}
+              >
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"
+                  aria-hidden="true">
+                  <path d="M4 7c2-.5 8-.7 11 0l.2 10.2c-3.8.5-8.5.4-11.2-.1C3.4 14 3.4 10 4 7Z M15.4 10.5l5-3 .2 9-5.1-3" />
+                  <circle cx="8.5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+                </svg>
+              </button>
+            </span>
+          )}
           <button
             type="button"
             className="toolbar-btn"
