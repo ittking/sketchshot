@@ -23,6 +23,13 @@ export function generateMosaicDataUrl(
   const outCanvas = document.createElement("canvas");
   outCanvas.width = srcW;
   outCanvas.height = srcH;
+  const encode = () => {
+    try {
+      return outCanvas.toDataURL("image/png");
+    } finally {
+      outCanvas.width = outCanvas.height = 0;
+    }
+  };
   const oCtx = outCanvas.getContext("2d");
   if (!oCtx) return null;
 
@@ -40,7 +47,8 @@ export function generateMosaicDataUrl(
 
     oCtx.imageSmoothingEnabled = false;
     oCtx.drawImage(smallCanvas, 0, 0, smallW, smallH, 0, 0, srcW, srcH);
-    return outCanvas.toDataURL("image/png");
+    smallCanvas.width = smallCanvas.height = 0;
+    return encode();
   }
 
   if (pattern === "zebra") {
@@ -68,7 +76,7 @@ export function generateMosaicDataUrl(
       oCtx.fill();
     }
     oCtx.restore();
-    return outCanvas.toDataURL("image/png");
+    return encode();
   }
 
   if (pattern === "mushroom") {
@@ -118,7 +126,7 @@ export function generateMosaicDataUrl(
         }
       }
     }
-    return outCanvas.toDataURL("image/png");
+    return encode();
   }
 
   if (pattern === "confetti") {
@@ -154,7 +162,7 @@ export function generateMosaicDataUrl(
         oCtx.restore();
       }
     }
-    return outCanvas.toDataURL("image/png");
+    return encode();
   }
 
   // "hatch": Excalidraw sketchy diagonal cross-hatch
@@ -178,5 +186,5 @@ export function generateMosaicDataUrl(
     oCtx.lineTo(i, srcH);
     oCtx.stroke();
   }
-  return outCanvas.toDataURL("image/png");
+  return encode();
 }

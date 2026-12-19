@@ -95,6 +95,9 @@ export const SketchCanvas = forwardRef<SketchCanvasHandle, SketchCanvasProps>(
       window.addEventListener("keydown", onKeyDown);
       window.addEventListener("keyup", onKeyUp);
       return () => {
+        stickyMetaRef.current.clear();
+        stepIdsRef.current.clear();
+        mosaicMetaRef.current.clear();
         window.removeEventListener("keydown", onKeyDown);
         window.removeEventListener("keyup", onKeyUp);
         if (resizeSyncRafRef.current !== null) {

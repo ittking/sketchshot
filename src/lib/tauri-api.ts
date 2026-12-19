@@ -238,6 +238,10 @@ export function onSettingsChanged(
   });
 }
 
+export function onCaptureEnded(handler: (seq: number) => void): Promise<UnlistenFn> {
+  return listen<number>("capture-ended", (event) => handler(event.payload));
+}
+
 export function onCaptureReady(
   handler: (meta: CaptureMeta) => void
 ): Promise<UnlistenFn> {

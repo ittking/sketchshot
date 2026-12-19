@@ -428,13 +428,18 @@ fn prepare_windows_hidden_render_window(
 }
 
 fn hide_all_overlays(app: &AppHandle) {
-    if let Ok(mut data) = app.state::<CaptureState>().0.lock() {
+    let ended = app.state::<CaptureState>().0.lock().ok().and_then(|mut data| {
+        let ended = (!data.captures.is_empty()).then_some(data.seq);
         data.is_capturing = false;
         data.selection_locked = false;
         data.captures.clear();
         data.ready_screens.clear();
-    }
+        ended
+    });
     hide_overlay_windows(app);
+    if let Some(seq) = ended {
+        finish_capture(app, seq);
+    }
 }
 
 fn release_captures_if_idle(app: &AppHandle, seq: u64) {
@@ -442,8 +447,48 @@ fn release_captures_if_idle(app: &AppHandle, seq: u64) {
         if data.seq == seq && !data.is_capturing {
             data.captures.clear();
             data.ready_screens.clear();
+            drop(data);
+            finish_capture(app, seq);
         }
     }
+}
+
+// A temporarily dismissed copy still needs its scene for error recovery.
+fn finish_capture(app: &AppHandle, seq: u64) {
+    let _ = app.emit("capture-ended", seq);
+    schedule_overlay_cleanup(app, seq);
+}
+
+fn schedule_overlay_cleanup(app: &AppHandle, seq: u64) {
+    let state = app.state::<CaptureState>();
+    let Ok(mut data) = state.0.lock() else { return };
+    if !data.can_reclaim_overlays(seq) {
+        return;
+    }
+    if let Some(previous) = data.cleanup_task.take() {
+        previous.abort();
+    }
+    let app = app.clone();
+    data.cleanup_task = Some(tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(600)).await;
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            // Never block the UI thread while a trigger waits for window creation.
+            let Ok(_trigger) = CAPTURE_TRIGGER_LOCK.try_lock() else {
+                return;
+            };
+            let idle = handle.state::<CaptureState>().0.lock().is_ok_and(|data| {
+                data.can_reclaim_overlays(seq)
+            });
+            if idle {
+                for (label, window) in handle.webview_windows() {
+                    if label.starts_with("overlay-") {
+                        let _ = window.destroy();
+                    }
+                }
+            }
+        });
+    }));
 }
 
 fn extract_raw_png_bytes(request: &tauri::ipc::Request<'_>) -> Result<Vec<u8>, String> {
@@ -1249,6 +1294,8 @@ pub fn run() {
                 let _ = ensure_overlay_window(app.handle(), idx, None)?;
             }
 
+            schedule_overlay_cleanup(app.handle(), 0);
+
             // Load persisted settings into memory
             let loaded_settings = load_settings_from_disk(app.handle());
             if let Ok(mut guard) = app.state::<SettingsState>().0.lock() {
@@ -1357,6 +1404,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|_app, _event| {
+            // Keep tray and shortcuts alive after the last idle overlay closes.
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = &_event {
+                api.prevent_exit();
+            }
             #[cfg(target_os = "macos")]
             if matches!(_event, tauri::RunEvent::Exit) {
                 recording::shutdown(_app);

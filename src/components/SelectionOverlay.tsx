@@ -411,6 +411,7 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
           blocks
         );
         setTranslationDataUrl(canvas.toDataURL("image/png"));
+        canvas.width = canvas.height = 0;
       }
       showToast(t.translatedToast(blocks.length));
     } catch (err) {

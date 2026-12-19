@@ -61,7 +61,14 @@ pub struct CaptureData {
     pub seq: u64,
     pub ready_screens: HashSet<usize>,
     pub revealed: bool,
+    pub cleanup_task: Option<tauri::async_runtime::JoinHandle<()>>,
     pub last_trigger: Option<Instant>,
+}
+
+impl CaptureData {
+    pub fn can_reclaim_overlays(&self, seq: u64) -> bool {
+        self.seq == seq && !self.is_capturing && self.captures.is_empty()
+    }
 }
 
 pub struct CaptureState(pub Mutex<CaptureData>);
@@ -77,6 +84,7 @@ impl Default for CaptureState {
             seq: 0,
             ready_screens: HashSet::new(),
             revealed: false,
+            cleanup_task: None,
             last_trigger: None,
         }))
     }
@@ -375,12 +383,11 @@ mod tests {
         assert_eq!(&bmp[58..62], &[200, 150, 100, 128]);
     }
 
-    #[test]
-    fn crop_scales_retina_coordinates_and_clamps_bounds() {
+    fn sample_capture() -> ScreenCapture {
         let mut rgba = RgbaImage::from_pixel(200, 100, Rgba([0, 0, 0, 255]));
         rgba.put_pixel(20, 10, Rgba([255, 0, 0, 255]));
 
-        let capture = ScreenCapture {
+        ScreenCapture {
             meta: CaptureMeta {
                 seq: 1,
                 mode: "capture".into(),
@@ -400,8 +407,27 @@ mod tests {
             bmp_bytes: Vec::new(),
             rgba_image: rgba,
             windows: Vec::new(),
-        };
+        }
+    }
 
+    #[test]
+    fn reclaim_only_finished_overlays_from_the_same_session() {
+        let mut data = CaptureState::default().0.into_inner().unwrap();
+        assert!(data.can_reclaim_overlays(0));
+        data.seq = 1;
+        data.is_capturing = true;
+        assert!(!data.can_reclaim_overlays(1));
+        data.captures.push(Arc::new(sample_capture()));
+        data.is_capturing = false; // Dismissed while copying, still restorable.
+        assert!(!data.can_reclaim_overlays(1));
+        data.captures.clear();
+        assert!(!data.can_reclaim_overlays(0));
+        assert!(data.can_reclaim_overlays(1));
+    }
+
+    #[test]
+    fn crop_scales_retina_coordinates_and_clamps_bounds() {
+        let capture = sample_capture();
         // Logical (10, 5, 20, 10) maps to physical (20, 10, 40, 20)
         let cropped = capture.crop(10.0, 5.0, 20.0, 10.0);
         assert_eq!(cropped.width(), 40);

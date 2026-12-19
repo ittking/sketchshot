@@ -12,6 +12,7 @@ import {
   getSettings,
   notifyOverlayReady,
   onActiveScreenChanged,
+  onCaptureEnded,
   onCaptureReady,
   onSettingsChanged,
   pinAnnotatedPng,
@@ -109,6 +110,7 @@ function CaptureApp({
 
   useEffect(() => {
     let active = true;
+    let unlistenEnded: (() => void) | null = null;
     let unlistenCapture: (() => void) | null = null;
     let unlistenActive: (() => void) | null = null;
 
@@ -120,7 +122,24 @@ function CaptureApp({
       setIsActive(next.isActive);
     };
 
-    onCaptureReady(acceptCapture).then(async (fn) => {
+    // Subscribe before fetching metadata so a late response cannot reopen a closed scene.
+    onCaptureEnded((seq) => {
+      if (!active || seq < latestSeq) return;
+      latestSeq = seq;
+      // Release WebKit backing stores before React detaches the hidden scene.
+      document.querySelectorAll("#root img").forEach((image) => image.removeAttribute("src"));
+      document.querySelectorAll<HTMLCanvasElement>("#root canvas").forEach((canvas) => {
+        canvas.width = canvas.height = 0;
+      });
+      setMeta(null);
+      setIsActive(false);
+    }).then(async (stop) => {
+      if (!active) {
+        stop();
+        return;
+      }
+      unlistenEnded = stop;
+      const fn = await onCaptureReady(acceptCapture);
       if (!active) {
         fn();
         return;
@@ -144,6 +163,7 @@ function CaptureApp({
 
     return () => {
       active = false;
+      unlistenEnded?.();
       if (unlistenCapture) unlistenCapture();
       if (unlistenActive) unlistenActive();
     };

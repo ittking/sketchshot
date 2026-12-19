@@ -135,5 +135,6 @@ export function renderTranslationOverlayCanvas(
     ctx.fillText(text, rx + padX, ry + rh / 2 + Math.round(0.5 * scaleY), maxTextWidth);
   }
 
+  sampleCanvas.width = sampleCanvas.height = 0;
   return outCanvas;
 }

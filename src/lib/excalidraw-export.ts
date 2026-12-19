@@ -56,6 +56,7 @@ export async function composeAnnotatedPngBytes(
       translatedBlocks
     );
     ctx.drawImage(translationCanvas, 0, 0);
+    translationCanvas.width = translationCanvas.height = 0;
   }
 
   // 3. Render Excalidraw annotations transparently at exact Retina scale
@@ -89,11 +90,13 @@ export async function composeAnnotatedPngBytes(
     const drawY = Math.round((minY + scrollY - exportPadding) * scaleY);
 
     ctx.drawImage(annotationCanvas, drawX, drawY);
+    annotationCanvas.width = annotationCanvas.height = 0;
   }
 
   const blob = await new Promise<Blob | null>((resolve) =>
     composite.toBlob(resolve, "image/png")
   );
+  composite.width = composite.height = 0;
   if (!blob) {
     throw new Error("Failed to encode annotated screenshot PNG");
   }

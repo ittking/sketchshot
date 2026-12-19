@@ -39,6 +39,15 @@ fn main() {
             println!("cargo:rustc-link-lib=static={name}");
         }
         println!("cargo:rustc-link-search=native={}", out_dir.display());
+        // Rust links without Clang's default libraries. Objective-C @available
+        // checks need the platform version helpers from compiler-rt.
+        let resource_dir = Command::new("clang")
+            .arg("--print-resource-dir")
+            .output()
+            .expect("Failed to locate Clang runtime");
+        assert!(resource_dir.status.success(), "clang resource lookup failed");
+        let resource_dir = String::from_utf8(resource_dir.stdout).unwrap();
+        println!("cargo:rustc-link-arg={}/lib/darwin/libclang_rt.osx.a", resource_dir.trim());
         // Preserve app startup on macOS versions before ScreenCaptureKit.
         println!("cargo:rustc-link-arg=-Wl,-weak_framework,ScreenCaptureKit");
         println!("cargo:rustc-link-lib=framework=AVFoundation");
